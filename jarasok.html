@@ -101,7 +101,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261203n');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261203o');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let AB=null,ABp=null,stMk={},stColor='busz',selA=null,fA='all',fT='all',D,H,JH,FZ,VL,NET,INS,PARG,lyrNet,lyrPar,lyrIns={},map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
 const STATUS={j:['#0ca30c','jó'],k:['#fab219','túl korai (6:40 előtt)'],h:['#ec835a','hosszú (90 perc felett)'],n:['#d03b3b','nincs eljutás']};
 const SEQ=['#cde2fb','#86b6ef','#3987e5','#1c5cab','#0d366b'];
@@ -306,8 +306,12 @@ function explain(b){const a=b[4]===0,g=b[16],need=Math.round((3+b[17])*10)/10,s=
  return head+' '+req+' '+out;}
 function stAgg(rows){const m={};for(const b of rows){const n=RH.places[b[3]];const o=m[n]||(m[n]={n:n,t:0,ok:0,e:0,j:RH.places[b[15]]});o.t++;if(b[6]===0)o.ok++;else if(Math.abs(b[6])<=5)o.e++;}return Object.values(m);}
 function paintRH(){if(!map||!RH)return;if(!lyrRH)lyrRH=L.layerGroup();lyrRH.clearLayers();
- const rows=RH.bus.filter(b=>!rJ||RH.places[b[15]]===rJ);
- for(const o of stAgg(rows)){const m=stMk[o.n];if(!m)continue;const sh=o.ok/o.t;const col=sh>=0.6?'#0ca30c':sh>=0.35?'#fab219':'#d03b3b';
+ const rows=RH.bus.filter(b=>!rJ||RH.places[b[15]]===rJ);const ag=stAgg(rows),has=new Set(ag.map(o=>o.n));
+ for(const [m,st] of Object.values(stMk)){if(has.has(st.n))continue;const t=D.telepulesek[st.s];if(rJ&&(!t||t.j!==rJ))continue;
+  L.circleMarker(m.getLatLng(),{radius:5,color:'#33424d',weight:1.5,fillColor:'#cfd6dc',fillOpacity:.95,pane:'markerPane'})
+   .bindTooltip('<b>'+esc(st.n)+'</b><br>'+(st.bs?'nincs ráhordó buszfutás (a közeli buszok nem vasút nélküli településekről hoznak, vagy maguk eljutnak a célba)':'nincs buszmegálló 400 m-en belül'))
+   .on('click',()=>openStation(st.n)).addTo(lyrRH);}
+ for(const o of ag){const m=stMk[o.n];if(!m)continue;const sh=o.ok/o.t;const col=sh>=0.6?'#0ca30c':sh>=0.35?'#fab219':'#d03b3b';
   L.circleMarker(m[0].getLatLng(),{radius:4+Math.min(10,Math.sqrt(o.t)),color:'#fff',weight:1.5,fillColor:col,fillOpacity:.9,pane:'markerPane'})
    .bindTooltip('<b>'+esc(o.n)+'</b><br>ráhordó buszfutás: '+o.t+'<br>csatlakozik: '+o.ok+' ('+pct(sh)+')<br>≤5 perc mozdítással: '+o.e)
    .on('click',()=>{rV='B';rJ=o.j;rQ=o.n;renderR();}).addTo(lyrRH);}
@@ -396,7 +400,7 @@ async function renderR(){const r=await loadRH();const s=r.stats;
  if($('rok'))$('rok').onchange=e=>{rOK=e.target.checked;renderR();};
  if($('rnc'))$('rnc').onchange=e=>{rNC=e.target.checked;renderR();};
  if($('rtab'))$('rtab').onchange=e=>{rTab=e.target.value;renderR();fitLine(rTab);};
- if(rV==='B')paintRH();else hideRH();}
+ paintRH();}
 function fitJ(){if(!rJ||!map)return;const ll=RH.bus.filter(b=>RH.places[b[15]]===rJ).map(b=>stMk[RH.places[b[3]]]).filter(Boolean).map(m=>m[0].getLatLng());if(ll.length)map.fitBounds(L.latLngBounds(ll).pad(0.3));}
 function bindLk(){for(const e of document.querySelectorAll('#rOut [data-st]'))e.onclick=()=>{const m=stMk[e.dataset.st];if(m){map.setView(m[0].getLatLng(),Math.max(map.getZoom(),12));}};
  for(const e of document.querySelectorAll('#rOut tr.rj'))e.onclick=()=>{rJ=e.dataset.j;rQ='';renderR();fitJ();};
