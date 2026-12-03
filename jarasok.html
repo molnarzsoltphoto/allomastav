@@ -101,7 +101,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261203l');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261203m');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let AB=null,ABp=null,stMk={},stColor='busz',selA=null,fA='all',fT='all',D,H,JH,FZ,VL,NET,INS,PARG,lyrNet,lyrPar,lyrIns={},map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
 const STATUS={j:['#0ca30c','jó'],k:['#fab219','túl korai (6:40 előtt)'],h:['#ec835a','hosszú (90 perc felett)'],n:['#d03b3b','nincs eljutás']};
 const SEQ=['#cde2fb','#86b6ef','#3987e5','#1c5cab','#0d366b'];
@@ -322,6 +322,9 @@ async function showRoute(i){rSel=i;const b=RH.bus[i];const r=await loadRR();cons
  const m=stMk[RH.places[b[3]]];if(m)L.circleMarker(m[0].getLatLng(),{radius:10,color:'#173e58',weight:3,fillColor:'#fff',fillOpacity:.6}).bindTooltip('<b>'+esc(RH.places[b[3]])+'</b><br>'+(b[4]===0?'busz '+hm(b[5])+' → vonat '+esc(b[7])+' '+hm(b[10]):'vonat '+esc(b[7])+' '+hm(b[10])+' → busz '+hm(b[5])),{permanent:true,direction:'right'}).addTo(lyrRoute);
  if(!map.hasLayer(lyrRoute))lyrRoute.addTo(map);map.fitBounds(L.latLngBounds(pts).pad(0.15));
  for(const tr of document.querySelectorAll('#rOut tr[data-i]'))tr.classList.toggle('sel',+tr.dataset.i===i);}
+function rAllJ(){if(RH._J)return RH._J;const S=new Set();for(const b of RH.bus)if(RH.places[b[15]])S.add(RH.places[b[15]]);for(const x of RH.shifts)x.j.forEach(j=>S.add(j));for(const x of RH.newt)x.j.forEach(j=>S.add(j));for(const t in RH.tree)for(const r of RH.tree[t])if(r[2]>=0&&RH.places[r[2]])S.add(RH.places[r[2]]);return RH._J=[...S].sort((a,b)=>a.localeCompare(b,'hu'));}
+function rJsel(){return '<label>Járás</label><select id="rj"><option value="">– Minden járás –</option>'+rAllJ().map(j=>'<option value="'+esc(j)+'"'+(j===rJ?' selected':'')+'>'+esc(j)+'</option>').join('')+'</select>';}
+function rTabs(){let t=Object.keys(RH.tree).filter(k=>RH.tree[k].length);if(rJ)t=t.filter(k=>RH.tree[k].some(r=>r[2]>=0&&RH.places[r[2]]===rJ));return t.sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)||a.localeCompare(b));}
 function rFilters(){
  if(rV==='B'){const js={};for(const b of RH.bus){const j=RH.places[b[15]];if(!j)continue;const o=js[j]||(js[j]=[0,0]);o[0]++;if(b[6]!==0&&Math.abs(b[6])<=15)o[1]++;}
   return '<label>Járás</label><select id="rj"><option value="">– Országos áttekintés járásonként –</option>'+Object.keys(js).sort((a,b)=>a.localeCompare(b,'hu')).map(j=>'<option value="'+esc(j)+'"'+(j===rJ?' selected':'')+'>'+esc(j)+' ('+js[j][1]+' javítható / '+js[j][0]+')</option>').join('')+'</select>'+
@@ -329,9 +332,9 @@ function rFilters(){
   '<div style="margin-top:6px"><span class="muted">Mutat: </span>'+[['all','mind'],['bad','csak hibás'],['5','≤5 perc'],['15','≤15 perc'],['ok','működő']].map(([k,v])=>'<button class="fbtn'+(rS===k?' on':'')+'" data-s="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<div><span class="muted">Irány: </span>'+[['all','mind'],['0','busz → vonat'],['1','vonat → busz']].map(([k,v])=>'<button class="fbtn'+(rD===k?' on':'')+'" data-d="'+k+'">'+v+'</button>').join('')+
   ' <label style="display:inline;font-weight:400"><input type="checkbox" id="rnc" style="width:auto"'+(rNC?' checked':'')+'> csak ütközés nélkül</label></div>':'');}
- if(rV==='S'||rV==='N')return '<label>Keresés (vonat, település, központ, vonal)</label><input id="rq" type="search" value="'+esc(rQ)+'">'+(rV==='S'?'<label style="font-weight:400"><input type="checkbox" id="rso" style="width:auto"'+(rSO?' checked':'')+'> csak ahol település munkába/iskolába járása is javul</label><label style="font-weight:400;margin-top:2px"><input type="checkbox" id="rok" style="width:auto"'+(rOK?' checked':'')+'> csak pálya- és csatlakozásütközés nélkül</label>':'');
- const tabs=Object.keys(RH.tree).sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)||a.localeCompare(b));
- return '<label>Vasútvonal</label><select id="rtab">'+tabs.map(t=>'<option value="'+esc(t)+'"'+(t===rTab?' selected':'')+'>'+esc(t)+' • '+esc(RH.tree_lines[t]||'')+'</option>').join('')+'</select>';}
+ if(rV==='S'||rV==='N')return rJsel()+'<label>Keresés (vonat, település, központ, vonal)</label><input id="rq" type="search" value="'+esc(rQ)+'">'+(rV==='S'?'<label style="font-weight:400"><input type="checkbox" id="rso" style="width:auto"'+(rSO?' checked':'')+'> csak ahol település munkába/iskolába járása is javul</label><label style="font-weight:400;margin-top:2px"><input type="checkbox" id="rok" style="width:auto"'+(rOK?' checked':'')+'> csak pálya- és csatlakozásütközés nélkül</label>':'');
+ const tabs=rTabs();if(!tabs.includes(rTab))rTab=tabs[0]||null;
+ return rJsel()+'<label>Vasútvonal'+(rJ?' (a járáson áthaladók)':'')+'</label><select id="rtab">'+tabs.map(t=>'<option value="'+esc(t)+'"'+(t===rTab?' selected':'')+'>'+esc(t)+' • '+esc(RH.tree_lines[t]||'')+'</option>').join('')+'</select>';}
 function rBus(){const P=RH.places,Ln=RH.lines;
  if(!rJ){const m={};for(const b of RH.bus){const j=P[b[15]];if(!j)continue;const o=m[j]||(m[j]={j:j,t:0,ok:0,e:0,mid:0,far:0});o.t++;const a=Math.abs(b[6]);if(b[6]===0)o.ok++;else if(a<=5)o.e++;else if(a<=15)o.mid++;else o.far++;}
   const rows=Object.values(m).sort((a,b)=>(b.e+b.mid)-(a.e+a.mid));
@@ -346,7 +349,7 @@ function rBus(){const P=RH.places,Ln=RH.lines;
   '<td>'+esc(b[7])+' <small>'+esc(b[8]||'')+'</small><br><small>'+(a?'indul '+hm(b[10])+' → '+esc(P[b[9]]):'érkezik '+hm(b[10])+' ← '+esc(P[b[9]]))+'</small></td>'+
   '<td><span class="chip" style="background:'+sCol(b[6])+'">'+(b[6]===0?'csatlakozik':(b[6]>0?'+':'−')+Math.abs(b[6])+' p')+'</span><br><small>'+explain(b)+'</small>'+(b[14].length?'<br><small style="color:#d03b3b">Ütközés: '+b[14].map(esc).join('; ')+'</small>':'')+'</td></tr>';}).join('')+'</table>';}
 function rShift(){const q=norm(rQ);
- const rows=RH.shifts.filter(x=>(!rSO||x.gain_n)&&(!rOK||x.ok)&&(!q||norm(x.n+' '+x.f+' '+x.to+' '+x.l.join(' ')+' '+x.gain.map(g=>g[0]).join(' ')+' '+x.bus_fix_lines.join(' ')).includes(q)));
+ const rows=RH.shifts.filter(x=>(!rJ||x.j.includes(rJ))&&(!rSO||x.gain_n)&&(!rOK||x.ok)&&(!q||norm(x.n+' '+x.f+' '+x.to+' '+x.l.join(' ')+' '+x.gain.map(g=>g[0]).join(' ')+' '+x.bus_fix_lines.join(' ')).includes(q)));
  const L2=(a,n,t)=>a&&a.length?'<br><span style="color:#d03b3b">'+t+' ('+n+'): '+a.map(esc).join('; ')+'</span>':'';
  return '<div class="muted">Egy vonat teljes menetének egyenletes eltolása (±15 percen belül), ha a nyereség (javuló munkába/iskolába járás, ráhordó buszok) meghaladja a veszteséget. Ellenőrzés a menetrendből: <b>keresztezés</b> – egyvágányúnak vélt szakaszon (ahol a nap során sosem találkozik két ellenirányú vonat) az eltolt vonat ellenirányú vonattal kerülne össze; <b>követés</b> – azonos irányú vonattal 3 percen belül vagy előzéssel; <b>vonat–vonat csatlakozás</b> – más irányba induló/onnan érkező vonattal a 3–15 perces átszállás felbomlana. Ha van ütközésmentes eltolás, azt mutatjuk; ha nincs, a legjobbat az ütközésekkel. '+rows.length+' javaslat, ebből '+rows.filter(x=>x.ok).length+' ütközésmentes.</div>'+
  '<table class="rt"><tr><th>Vonat</th><th>Eltolás</th><th>Nyereség</th><th>Veszteség, ellenőrzés</th></tr>'+rows.slice(0,250).map(x=>
@@ -356,26 +359,28 @@ function rShift(){const q=norm(rQ);
   '<td><small>'+(x.loss_n?'<span style="color:#d03b3b">'+x.loss_n+' település romlik: '+x.loss.map(g=>esc(g[0])+' <i>'+WINS[g[1]]+'</i>').join(', ')+'</span><br>':'')+(x.bus_break?'<span style="color:#d03b3b">'+x.bus_break+' működő buszcsatlakozás felbomlik ('+esc(x.bus_break_lines.join(', '))+')</span>':'')+
   L2(x.cross,x.cross_n,'Keresztezés egyvágányú szakaszon')+L2(x.follow,x.follow_n,'Követés/előzés')+L2(x.tc_break,x.tc_break_n,'Felbomló vonat–vonat csatlakozás')+(x.ok&&!x.loss_n&&!x.bus_break?'<span style="color:#0a7a0a">nincs látható ütközés</span>':'')+'</small></td></tr>').join('')+'</table>';}
 function rNew(){const q=norm(rQ);
- const rows=RH.newt.filter(x=>!q||norm(x.F+' '+x.l+' '+x.sett.join(' ')).includes(q));
+ const rows=RH.newt.filter(x=>(!rJ||x.j.includes(rJ))&&(!q||norm(x.F+' '+x.l+' '+x.sett.join(' ')).includes(q)));
  return '<div class="muted">Ahol egy vonalon a funkcionális központ felé (vagy onnan) az adott időablakban egyetlen közvetlen vonat sincs, de a vasúthoz közeli (≤5 km, távolsággal súlyozott) népesség jelentős. A javasolt menet a vonal leghosszabb meglévő menetidejével számol. Ha a hiány vonateltolással is megoldható, jelöljük. '+rows.length+' javaslat.</div>'+
  '<table class="rt"><tr><th>Központ, vonal</th><th>Hiány</th><th>Javasolt új menet</th></tr>'+rows.map(x=>
   '<tr><td><b>'+esc(x.F)+'</b><br><small>'+esc(x.l)+' • '+esc(RH.tree_lines[x.l]||'')+'</small></td>'+
   '<td><small><b>'+WINL[x.key]+'</b><br>'+x.n+' település, '+fmt(x.pop)+' fő (súlyozva '+fmt(x.wp)+'): '+x.sett.map(esc).join(', ')+'<br>most: '+(x.cur.length?x.cur.join(', '):'—')+'</small></td>'+
   '<td><small>'+esc(x.prop)+'<br>menetidő-minta: '+esc(x.tpl)+' vonat'+(x.nf<x.n?'<br><span style="color:#0a7a0a">'+(x.n-x.nf)+' település vonateltolással is megoldható</span>':'')+'</small></td></tr>').join('')+'</table>';}
-function rTree(){if(!rTab||!RH.tree[rTab])rTab=Object.keys(RH.tree).includes('40')?'40':Object.keys(RH.tree)[0];
+function rTree(){if(!rTab||!RH.tree[rTab])rTab=rTabs()[0];if(!rTab)return '<div class="muted">Ezen a járáson nem halad át vonal ráhordási adattal.</div>';
  const P=RH.places,rows=RH.tree[rTab],X0=150,RW=380;let y=20,parts=[],mx=1;
  for(const [s,br] of rows)for(const b of br)mx=Math.max(mx,b[1]+b[2]+b[3]+b[4]+b[5]);
  const C=['#0ca30c','#fab219','#ec835a','#d03b3b','#9aa3ab'];
- for(const [s,br] of rows){const h=Math.max(1,br.length)*24+8;
-  parts.push('<circle cx="'+X0+'" cy="'+(y+10)+'" r="5" fill="#fff" stroke="#173e58" stroke-width="2"/><text x="'+(X0-10)+'" y="'+(y+14)+'" text-anchor="end" font-size="11.5" font-weight="600" fill="#173e58" class="lk" data-st="'+esc(s)+'">'+esc(s)+'</text>');
+ for(const [s,br,ji] of rows){const h=Math.max(1,br.length)*24+8;const inJ=rJ&&P[ji]===rJ;
+  if(inJ)parts.push('<rect x="0" y="'+(y-2)+'" width="'+(X0+RW+260)+'" height="'+h+'" fill="#eef4fa"/>');
+  parts.push('<circle cx="'+X0+'" cy="'+(y+10)+'" r="5" fill="'+(inJ?'#173e58':'#fff')+'" stroke="#173e58" stroke-width="2"/><text x="'+(X0-10)+'" y="'+(y+14)+'" text-anchor="end" font-size="11.5" font-weight="'+(inJ?'800':'600')+'" fill="#173e58" class="lk" data-st="'+esc(s)+'">'+esc(s)+'<title>'+esc(P[ji]||'')+'</title></text>');
   br.forEach((b,i)=>{const by=y+10+i*24;const tot=b[1]+b[2]+b[3]+b[4]+b[5];let x=X0+38;
    parts.push('<path d="M'+X0+' '+(y+10)+' L'+(X0+16)+' '+by+' L'+(X0+34)+' '+by+'" fill="none" stroke="#8a9aa6" stroke-width="1.5"/>');
-   const tip=esc(b[0])+': működő '+b[1]+', ≤5 perc '+b[2]+', 5–15 perc '+b[3]+', >15 perc '+b[4]+', párhuzamos '+b[5]+(b[6].length?' • '+b[6].map(i=>P[i]).join(', '):'');
+   const rel=b[7]&&b[7].length?P[b[7][0]]+' – '+P[b[7][1]]:'';
+   const tip=esc(b[0])+(rel?' ('+esc(rel)+(b[7][2]>1?', és még '+(b[7][2]-1)+' viszonylat':'')+')':'')+': működő '+b[1]+', ≤5 perc '+b[2]+', 5–15 perc '+b[3]+', >15 perc '+b[4]+', párhuzamos '+b[5]+(b[6].length?' • vasút nélküli települések: '+b[6].map(i=>P[i]).join(', '):'');
    for(let c=0;c<5;c++){const w=b[c+1]/mx*150;if(w<=0)continue;parts.push('<rect x="'+x+'" y="'+(by-6)+'" width="'+Math.max(w-1,1.5)+'" height="12" rx="2" fill="'+C[c]+'"><title>'+tip+'</title></rect>');x+=w;}
-   parts.push('<text x="'+(x+5)+'" y="'+(by+4)+'" font-size="10.5" fill="#33424d"><tspan font-weight="700">'+esc(b[0])+'</tspan> '+esc(b[6].slice(0,3).map(i=>P[i]).join(', '))+(b[6].length>3?'…':'')+'<title>'+tip+'</title></text>');});
+   parts.push('<text x="'+(x+5)+'" y="'+(by+4)+'" font-size="10.5" fill="#33424d"><tspan font-weight="700">'+esc(b[0])+'</tspan> '+esc(rel)+(b[7]&&b[7][2]>1?' <tspan fill="#8a9aa6">+'+(b[7][2]-1)+'</tspan>':'')+'<title>'+tip+'</title></text>');});
   y+=h;}
  const H=y+10;
- return '<div class="muted">Törzs: a vasútvonal állomásai, szigorúan a vonal mentén (a más vonalról átmenő vonatok távoli kiinduló- és célállomásai, valamint az egyállomásos leágazások nélkül). Ágak: az állomáshoz 400 m-en belül érkező buszvonalak, ahol a busz vasút nélküli településekről hoz utast (vagy oda visz). A sáv hossza a futások száma, színe a vonatcsatlakozás: '+
+ return '<div class="muted">Törzs: a vasútvonal állomásai, szigorúan a vonal mentén (a más vonalról átmenő vonatok távoli kiinduló- és célállomásai, valamint az egyállomásos leágazások nélkül). Ágak: az állomáshoz 400 m-en belül érkező buszvonalak a leggyakoribb viszonylatukkal (+n: további viszonylatok; a részletek a sávra mutatva), ahol a busz vasút nélküli településekről hoz utast (vagy oda visz). A sáv hossza a futások száma, színe a vonatcsatlakozás: '+
   ['működik','≤5 perc mozdítás kell','5–15 perc','>15 perc','párhuzamos (a busz maga eljut a központba)'].map((t,i)=>'<span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+C[i]+';margin:0 3px 0 6px"></span>'+t).join('')+'.</div>'+
   '<div style="overflow-x:auto"><svg width="'+(X0+RW+260)+'" height="'+H+'" style="font-family:system-ui"><line x1="'+X0+'" y1="10" x2="'+X0+'" y2="'+(H-10)+'" stroke="#173e58" stroke-width="5" stroke-linecap="round"/>'+parts.join('')+'</svg></div>';}
 async function renderR(){const r=await loadRH();const s=r.stats;
