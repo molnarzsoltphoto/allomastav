@@ -48,7 +48,7 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
 <body>
 <header>
   <div><h1>Járások, vonzáskörzetek és vasútvonalak</h1>
-  <p>174 járásszékhely • autó / busz / vonat eljutás • vonat–busz csatlakozás • vonalak erőssége és használata • állomás–központ távolság</p></div>
+  <p>174 járásszékhely • autó / busz / vonat eljutás • vonat–busz csatlakozás • vonalak használata • állomás–központ távolság • óvodák, középiskolák, egészségügyi intézmények</p></div>
   <a href="index.html">← Állomástáv (távolságzónák)</a>
 </header>
 <main>
@@ -84,7 +84,7 @@ const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 async function getJSON(f){const r=await fetch(f+'?v=1');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
-let D,H,JH,FZ,VL,map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
+let D,H,JH,FZ,VL,NET,INS,lyrNet,lyrIns={},map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
 const STATUS={j:['#0ca30c','jó'],k:['#fab219','túl korai (6:40 előtt)'],h:['#ec835a','hosszú (90 perc felett)'],n:['#d03b3b','nincs eljutás']};
 const SEQ=['#cde2fb','#86b6ef','#3987e5','#1c5cab','#0d366b'];
 const METRICS={
@@ -94,28 +94,36 @@ const METRICS={
  aa:{t:'Reggel a saját járásszékhelyre – közösségi',k:'status',f:r=>r.aa},
  fc:{t:'Autós idő a funkcionális központba (perc)',k:'seq',f:r=>r.fc,b:[10,20,30,45],u:'perc'},
  pk:{t:'Legközelebbi megálló vasútállomás távolsága a település központjától (km)',k:'seq',f:r=>r.pk,b:[1,2,3,5],u:'km'},
- diff:{t:'Funkcionális központ ≠ közigazgatási székhely',k:'diff'}
+ diff:{t:'Funkcionális központ ≠ közigazgatási székhely',k:'diff'},
+ ov:{t:'Van-e óvoda a településen (TEIR)',k:'bool',f:r=>r.io?r.io[0]:null,y:'van óvoda',n:'nincs óvoda'},
+ kp:{t:'Középiskola a településen (OSM, hiányos)',k:'bool',f:r=>r.io?(r.io[1]>0?1:0):null,y:'van (OSM)',n:'nincs jelölve'},
+ kh:{t:'Kórház a településen (TEIR + OSM)',k:'bool',f:r=>r.io?r.io[2]:null,y:'van kórház',n:'nincs'}
 };
+const INST={kp:{t:'Középiskola (OSM)',c:'#6250d6',r:4.5,on:true},kh:{t:'Kórház',c:'#0b0b0b',r:6.5,on:true},re:{t:'Orvosi rendelő, szakrendelő (OSM)',c:'#13a3b5',r:3,on:false},ov:{t:'Óvoda',c:'#ffffff',r:3,on:false}};
 function colorOf(name){const r=D.telepulesek[name];if(!r)return null;const M=METRICS[metric];
- if(r.f===name||(metric==='aa'&&r.a===name))return '#9aa3ab';
+ if(M.k!=='bool'&&(r.f===name||(metric==='aa'&&r.a===name)))return '#9aa3ab';
  if(M.k==='status'){const v=M.f(r);if(!v)return STATUS.n[0];return STATUS[v[0]==='j'?'j':v[0]==='k'?'k':v[0]==='h'?'h':'n'][0];}
  if(M.k==='seq'){const v=M.f(r);if(v==null)return '#dddddd';let i=0;while(i<M.b.length&&v>M.b[i])i++;return SEQ[i];}
+ if(M.k==='bool'){const v=M.f(r);return v==null?'#dddddd':v?'#3987e5':'#ec835a';}
  if(M.k==='diff'){if(r.f==='Budapest')return '#6250d6';return r.f!==r.a?'#eb6834':'#d7dbe0';}
 }
 function legendHTML(){const M=METRICS[metric];let h='<b>'+esc(M.t)+'</b><br>';
  if(M.k==='status'){for(const k of ['j','k','h','n'])h+='<span class="sw" style="background:'+STATUS[k][0]+'"></span>'+STATUS[k][1]+'<br>';h+='<span class="sw" style="background:#9aa3ab"></span>maga a központ<br>';}
  if(M.k==='seq'){const b=M.b;const lab=['≤ '+b[0],b[0]+'–'+b[1],b[1]+'–'+b[2],b[2]+'–'+b[3],'> '+b[3]];SEQ.forEach((c,i)=>h+='<span class="sw" style="background:'+c+'"></span>'+lab[i]+' '+M.u+'<br>');}
  if(M.k==='diff')h+='<span class="sw" style="background:#d7dbe0"></span>azonos<br><span class="sw" style="background:#eb6834"></span>más járásszékhely felé húz<br><span class="sw" style="background:#6250d6"></span>Budapest felé húz<br>';
- h+='<hr style="border:0;border-top:1px solid #eee"><span class="ln" style="border-top-width:4px;border-color:#0b0b0b"></span>erős vonal<br><span class="ln" style="border-top-width:2.5px;border-color:#52514e"></span>közepes vonal<br><span class="ln" style="border-top-width:1.5px;border-color:#898781;border-top-style:dashed"></span>gyenge vonal<br><span class="ln" style="border-top-width:2px;border-color:#173e58"></span>funkcionális vonzáskörzet<br><span class="ln" style="border-top-width:1px;border-color:#5b6b78;border-top-style:dashed"></span>járáshatár';
+ if(M.k==='bool')h+='<span class="sw" style="background:#3987e5"></span>'+M.y+'<br><span class="sw" style="background:#ec835a"></span>'+M.n+'<br>';
+ h+='<hr style="border:0;border-top:1px solid #eee"><svg width="26" height="8" style="margin-right:6px;vertical-align:middle"><line x1="0" y1="4" x2="26" y2="4" stroke="#111" stroke-width="4"/><line x1="0" y1="4" x2="26" y2="4" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 5"/></svg>vasútvonal<br><span class="ln" style="border-top-width:2px;border-color:#7a7975"></span>HÉV<br><span class="ln" style="border-top-width:1.3px;border-color:#111;border-top-style:dashed"></span>kisvasút<br><span class="ln" style="border-top-width:2px;border-color:#173e58"></span>funkcionális vonzáskörzet<br><span class="ln" style="border-top-width:1px;border-color:#5b6b78;border-top-style:dashed"></span>járáshatár';
+ for(const [k,v] of Object.entries(INST))if(lyrIns[k]&&map&&map.hasLayer(lyrIns[k]))h+='<br><span class="sw" style="border-radius:50%;width:10px;height:10px;border:1.5px solid '+(k==='kh'?'#fff':'#333')+';background:'+v.c+(k==='kh'?';outline:1px solid #0b0b0b':'')+'"></span>'+esc(v.t);
  return h;}
 let legendCtl;
 function setStatus(t){$('status').textContent=t;}
 async function boot(){
  try{
-  setStatus('1/4 elemzési adatok…');D=await getJSON('allomastav_jarasok_v1.json');
-  setStatus('2/4 településhatárok…');H=await getJSON('allomastav_hatarok_v2.geojson');
-  setStatus('3/4 járások, vonzáskörzetek…');[JH,FZ]=await Promise.all([getJSON('allomastav_jaras_hatarok_v1.geojson'),getJSON('allomastav_funkcionalis_v1.geojson')]);
-  setStatus('4/4 vasútvonalak…');VL=await getJSON('allomastav_vonalak_v1.geojson');
+  setStatus('1/5 elemzési adatok…');D=await getJSON('allomastav_jarasok_v1.json');
+  setStatus('2/5 településhatárok…');H=await getJSON('allomastav_hatarok_v2.geojson');
+  setStatus('3/5 járások, vonzáskörzetek…');[JH,FZ]=await Promise.all([getJSON('allomastav_jaras_hatarok_v1.geojson'),getJSON('allomastav_funkcionalis_v1.geojson')]);
+  setStatus('4/5 vasútvonalak…');[VL,NET]=await Promise.all([getJSON('allomastav_vonalak_v1.geojson'),getJSON('allomastav_halozat_v1.geojson')]);
+  setStatus('5/5 intézmények…');INS=await getJSON('allomastav_intezmenyek_v1.json');
   if(typeof L!=='undefined')makeMap();else $('map').innerHTML='<div style="padding:25px">A térképkönyvtár nem érhető el; a listák és a részletek használhatók.</div>';renderJList();renderLList();renderMethod();
   setStatus('Kész: '+D.jarasok.length+' járás, '+Object.keys(D.telepulesek).length+' település, '+D.vonalak.length+' menetrendi mező. Mintanap: '+D.meta.nap+'.');
  }catch(e){setStatus('Betöltési hiba: '+e.message);}
@@ -127,24 +135,35 @@ function makeMap(){
    onEachFeature:(f,l)=>{l.on('click',()=>showSett(f.properties.NAME));l.bindTooltip(()=>tipSett(f.properties.NAME),{sticky:true});}}).addTo(map);
  lyrJar=L.geoJSON(JH,{style:{color:'#5b6b78',weight:1,dashArray:'4 4',fill:false},interactive:false}).addTo(map);
  lyrFun=L.geoJSON(FZ,{style:{color:'#173e58',weight:2,fill:false},interactive:false}).addTo(map);
- const tierStyle=t=>t==='erős'?{color:'#0b0b0b',weight:4}:t==='közepes'?{color:'#52514e',weight:2.5}:{color:'#898781',weight:1.6,dashArray:'5 4'};
- lyrRail=L.geoJSON(VL,{style:f=>Object.assign({opacity:.9},tierStyle(f.properties.tier)),onEachFeature:(f,l)=>{l.bindTooltip(()=>'<b>'+esc(f.properties.tab)+'</b> '+esc(f.properties.title)+'<br>'+esc(f.properties.tier)+' • '+f.properties.trains+' vonat/nap',{sticky:true});l.on('click',e=>{L.DomEvent.stopPropagation(e);openLine(f.properties.tab);});}}).addTo(map);
+ const netStyle=k=>k==='v'?{color:'#111111',weight:3.5}:k==='h'?{color:'#7a7975',weight:2}:{color:'#111111',weight:1.3,dashArray:'4 3'};
+ lyrNet=L.layerGroup([L.geoJSON(NET,{style:f=>Object.assign({opacity:.95},netStyle(f.properties.k)),interactive:false}),
+  L.geoJSON({type:'FeatureCollection',features:NET.features.filter(f=>f.properties.k==='v')},{style:{color:'#ffffff',weight:1.4,dashArray:'7 7',opacity:1},interactive:false})]);
+ const hit=L.geoJSON(VL,{style:{color:'#3987e5',weight:9,opacity:0},onEachFeature:(f,l)=>{l.bindTooltip(()=>'<b>'+esc(f.properties.tab)+'</b> '+esc(f.properties.title)+'<br>'+f.properties.trains+' vonat/nap (mintanap)',{sticky:true});l.on('mouseover',()=>l.setStyle({opacity:.35}));l.on('mouseout',()=>l.setStyle({opacity:0}));l.on('click',e=>{L.DomEvent.stopPropagation(e);openLine(f.properties.tab);});}});
+ lyrRail=L.layerGroup([lyrNet,hit]).addTo(map);
+ const KN={ov:'Óvoda',kp:'Középiskola',kh:'Kórház',re:'Orvosi rendelő / szakrendelő'};
+ for(const k of Object.keys(INST))lyrIns[k]=L.layerGroup();
+ for(const p of INS.rows){const [k,n,la,lo,s,km,st,src]=p;const v=INST[k];if(!v)continue;const t=src==='t';
+  L.circleMarker([la,lo],{radius:v.r,color:k==='kh'?'#ffffff':'#333333',weight:k==='kh'?2:1,fillColor:v.c,fillOpacity:t?.35:1,dashArray:t?'2 2':null})
+   .bindPopup('<b>'+esc(n||KN[k])+'</b><br>'+KN[k]+' • '+esc(s)+'<br>Legközelebbi állomás: '+esc(st)+' ('+km.toLocaleString('hu-HU')+' km)'+(t?'<br><span class="muted">A TEIR szerint van a településen; pontos helye nem ismert, a jel a településközpontban áll.</span>':'<br><span class="muted">Forrás: OpenStreetMap</span>')).addTo(lyrIns[k]);}
+ for(const [k,v] of Object.entries(INST))if(v.on)lyrIns[k].addTo(map);
  lyrSt=L.layerGroup();
  for(const s of D.allomasok){const c=s.d==null?'#999':s.d<=1?'#0ca30c':s.d<=2?'#86b6ef':s.d<=3?'#fab219':s.d<=5?'#ec835a':'#d03b3b';
   L.circleMarker([s.lat,s.lon],{radius:4,color:'#0b0b0b',weight:1,fillColor:c,fillOpacity:1}).bindPopup('<b>'+esc(s.n)+'</b><br>Település: '+esc(s.s)+'<br>Központtól: '+(s.d==null?'—':s.d.toLocaleString('hu-HU')+' km')+'<br>Vonatesemény a mintanapon: '+s.tr+'<br>Ebből jó buszcsatlakozással: '+s.g+' ('+pct(s.tr?s.g/s.tr:null)+')<br>Buszmegálló 400 m-en belül: '+s.bs).addTo(lyrSt);}
  const ctl=L.control({position:'topright'});ctl.onAdd=()=>{const d=L.DomUtil.create('div','ctrl');d.innerHTML='<label>Színezés</label><select id="metric">'+Object.entries(METRICS).map(([k,v])=>'<option value="'+k+'">'+esc(v.t)+'</option>').join('')+'</select>'+
-  '<label class="chk"><input type="checkbox" id="cFun" checked>Funkcionális vonzáskörzetek</label><label class="chk"><input type="checkbox" id="cJar" checked>Járáshatárok</label><label class="chk"><input type="checkbox" id="cRail" checked>Vasútvonalak (erősség)</label><label class="chk"><input type="checkbox" id="cSt">Állomások (központtól mért távolság)</label>';
+  '<label class="chk"><input type="checkbox" id="cFun" checked>Funkcionális vonzáskörzetek</label><label class="chk"><input type="checkbox" id="cJar" checked>Járáshatárok</label><label class="chk"><input type="checkbox" id="cRail" checked>Vasútvonalak (mind)</label><label class="chk"><input type="checkbox" id="cSt">Állomások (központtól mért távolság)</label>'+Object.entries(INST).map(([k,v])=>'<label class="chk"><input type="checkbox" id="cI'+k+'"'+(v.on?' checked':'')+'>'+esc(v.t)+'</label>').join('');
   L.DomEvent.disableClickPropagation(d);return d;};ctl.addTo(map);
  legendCtl=L.control({position:'bottomright'});legendCtl.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.id='legend';d.innerHTML=legendHTML();return d;};legendCtl.addTo(map);
  $('metric').onchange=e=>{metric=e.target.value;lyrSet.setStyle(f=>({fillColor:colorOf(f.properties.NAME)||'#ddd'}));$('legend').innerHTML=legendHTML();};
  const tog=(id,l)=>{$(id).onchange=e=>e.target.checked?l.addTo(map):map.removeLayer(l);};tog('cFun',lyrFun);tog('cJar',lyrJar);tog('cRail',lyrRail);tog('cSt',lyrSt);
+ for(const k of Object.keys(INST))$('cI'+k).onchange=e=>{e.target.checked?lyrIns[k].addTo(map):map.removeLayer(lyrIns[k]);$('legend').innerHTML=legendHTML();};
 }
 function cls(v){if(!v)return '<span class="badge"><i class="dot" style="background:#d03b3b"></i>nincs</span>';const k=v[0]==='j'?'j':v[0]==='k'?'k':v[0]==='h'?'h':'n';return '<span class="badge"><i class="dot" style="background:'+STATUS[k][0]+'"></i>'+STATUS[k][1]+'</span>';}
 function trip(v){if(!v)return 'nincs eljutás';return 'reggel '+tm(v[3])+' → '+tm(v[4])+' • iskola után '+tm(v[5])+' → '+tm(v[6])+' • munka után '+tm(v[7])+' → '+tm(v[8]);}
-function tipSett(n){const r=D.telepulesek[n];if(!r)return esc(n);return '<b>'+esc(n)+'</b> ('+fmt(r.p)+' fő)<br>Járás: '+esc(r.j||'—')+'<br>Funkcionális központ: <b>'+esc(r.f)+'</b>'+(r.f!==r.a?' (közig.: '+esc(r.a)+')':'')+'<br>Autó: '+(r.fc==null?'—':Math.round(r.fc)+' perc')+' • állomás: '+(r.pk==null?'—':r.pk.toLocaleString('hu-HU')+' km');}
+function tipSett(n){const r=D.telepulesek[n];if(!r)return esc(n);return '<b>'+esc(n)+'</b> ('+fmt(r.p)+' fő)<br>Járás: '+esc(r.j||'—')+'<br>Funkcionális központ: <b>'+esc(r.f)+'</b>'+(r.f!==r.a?' (közig.: '+esc(r.a)+')':'')+'<br>Autó: '+(r.fc==null?'—':Math.round(r.fc)+' perc')+' • állomás: '+(r.pk==null?'—':r.pk.toLocaleString('hu-HU')+' km')+(r.io?'<br>Óvoda: '+(r.io[0]?'van':'nincs')+' • középiskola (OSM): '+r.io[1]+' • kórház: '+(r.io[2]?'van':'nincs')+' • rendelő (OSM): '+r.io[3]:'');}
 function showSett(n){const r=D.telepulesek[n];if(!r)return;
  $('detS').innerHTML='<div class="card"><h2>'+esc(n)+'</h2><div class="muted">'+fmt(r.p)+' fő • '+esc(r.j||'')+' • személyautó: '+(r.car==null?'—':Math.round(r.car)+'/1000 fő')+'</div>'+
  '<div class="kpis"><div><b>'+esc(r.f)+'</b><small>funkcionális központ (modell, '+pct(r.fs)+')</small></div><div><b>'+esc(r.a||'—')+'</b><small>közigazgatási székhely</small></div><div><b>'+(r.pk==null?'—':r.pk.toLocaleString('hu-HU')+' km')+'</b><small>vasútállomás a központtól ('+esc(r.ps||'')+')</small></div></div>'+
+ (r.io?'<div class="muted">Óvoda: <b>'+(r.io[0]?'van':'nincs')+'</b> • középiskola (OSM): <b>'+r.io[1]+'</b> • kórház: <b>'+(r.io[2]?'van':'nincs')+'</b> • orvosi rendelő (OSM): <b>'+r.io[3]+'</b></div>':'')+
  '<table><tr><th>Cél</th><th>Mód</th><th>Reggel</th><th>Részletek</th></tr>'+
  (r.f!==n&&r.f!=='Budapest'?'<tr><td rowspan="4">'+esc(r.f)+'</td><td>Autó</td><td colspan="2">'+(r.fc==null?'—':Math.round(r.fc)+' perc (becslés)')+'</td></tr><tr><td>Busz</td><td>'+cls(r.fb)+'</td><td>'+trip(r.fb)+'</td></tr><tr><td>Vonat</td><td>'+cls(r.fr)+'</td><td>'+trip(r.fr)+'</td></tr><tr><td>Busz+vonat</td><td>'+cls(r.fa)+'</td><td>'+trip(r.fa)+'</td></tr>':'')+
  (r.a&&r.a!==r.f&&r.a!==n?'<tr><td rowspan="4">'+esc(r.a)+'</td><td>Autó</td><td colspan="2">'+(r.ac==null?'—':Math.round(r.ac)+' perc (becslés)')+'</td></tr><tr><td>Busz</td><td>'+cls(r.ab)+'</td><td>'+trip(r.ab)+'</td></tr><tr><td>Vonat</td><td>'+cls(r.ar)+'</td><td>'+trip(r.ar)+'</td></tr><tr><td>Busz+vonat</td><td>'+cls(r.aa)+'</td><td>'+trip(r.aa)+'</td></tr>':'')+
@@ -168,6 +187,7 @@ function openJ(seat){selJ=seat;renderJList();const j=D.jarasok.find(x=>x.seat===
  (j.station_list.length?'<table><tr><th>Állomás</th><th class="n">Közp.</th><th class="n">Vonat</th><th class="n">Jó csatl.</th><th class="n">Busz-megálló</th></tr>'+j.station_list.map(s=>'<tr><td>'+esc(s.name)+'</td><td class="n">'+(s.center_km==null?'—':s.center_km.toLocaleString('hu-HU')+' km')+'</td><td class="n">'+s.ev+'</td><td class="n">'+pct(s.ev?s.good/s.ev:null)+'</td><td class="n">'+s.busstops+'</td></tr>').join('')+'</table>':'')+
  '<h3>Ráhordás</h3><div class="muted">Működő busz→vonat ráhordás: '+j.feeder_working_n+' település. Hiányzó, pedig a közeli állomásról jó a vonat: <b>'+j.feeder_missing_n+'</b> település ('+fmt(j.feeder_missing_pop)+' fő).</div>'+
  (j.feeder_missing.length?'<table><tr><th>Település</th><th class="n">Fő</th><th>Állomás</th><th>Vonat</th></tr>'+j.feeder_missing.map(f=>'<tr><td>'+esc(f.sett)+'</td><td class="n">'+fmt(f.pop)+'</td><td>'+esc(f.station)+' ('+f.km.toLocaleString('hu-HU')+' km)</td><td>'+f.dep+' → '+esc(f.target)+' '+f.arr+'</td></tr>').join('')+'</table>':'')+
+ (j.int?'<h3>Intézmények a járásban</h3><div class="kpis"><div><b>'+j.int.ov_n+' / '+j.int.n+'</b><small>településen van óvoda (TEIR); óvoda nélkül '+fmt(j.int.noov_pop)+' fő</small></div><div><b>'+j.int.kp+'</b><small>középiskola (OSM), ebből a székhelyen '+j.int.kp_seat+'; állomástól ≤1 km: '+j.int.kp_1km+'</small></div><div><b>'+(j.int.seat_kh?'van':'nincs')+'</b><small>kórház a székhelyen'+(j.int.seat_kh&&j.int.seat_kh_st!=null?' • legközelebbi állomás '+j.int.seat_kh_st.toLocaleString('hu-HU')+' km':'')+'</small></div><div><b>'+j.int.re+'</b><small>orvosi rendelő, szakrendelő (OSM)</small></div></div>'+(j.int.kh_towns.length?'<div class="muted">Kórház a járásban: '+j.int.kh_towns.map(esc).join(', ')+'</div>':''):'')+
  '<h3>Javaslatok</h3>'+(j.rec.length?'<ul class="rec">'+j.rec.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="muted">Nincs automatikusan azonosított beavatkozási pont.</p>')+'</div>';
  const f=FZ.features.find(x=>x.properties.seat===seat);if(f&&map&&typeof L!=='undefined')map.fitBounds(L.geoJSON(f).getBounds(),{padding:[20,20]});}
 function renderLList(){const q=norm($('qL').value),t=$('fL').value;const L2=D.vonalak.filter(o=>(!t||o.tier===t)&&(!q||norm(o.tab+' '+o.title).includes(q)));
@@ -183,12 +203,12 @@ function openLine(tab){selL=tab;$('tL').click();renderLList();const o=D.vonalak.
  '<h3>Állomások</h3><table><tr><th>Állomás</th><th class="n">Közp.</th><th>Elérés</th><th class="n">Vonat</th><th>Ingázás</th><th>Ügyint.</th></tr>'+o.st.map(s=>'<tr><td>'+esc(s.st)+(s.seat?' <b>●</b>':'')+'</td><td class="n">'+s.d.toLocaleString('hu-HU')+' km</td><td>'+w(s.d)+'</td><td class="n">'+s.stops+'</td><td>'+(s.seat?'központ':s.commute?'✓ '+esc(s.to||''):'✗')+'</td><td>'+(s.seat?'':s.errand?'✓':'✗')+'</td></tr>').join('')+'</table>'+
  '<p class="muted">Ingázás ✓: közvetlen vonat 6:15–7:50 közötti érkezéssel a település funkcionális vagy járási központjába a vonalon, és vissza 14:00–17:45 között. Ügyintézés ✓: odaérés 8:30–11:30 között, legalább 1 órás ott-tartózkodás után vissza 14:30-ig.</p></div>';
  const f=VL.features.find(x=>x.properties.tab===tab);if(f&&map&&typeof L!=='undefined'&&f.geometry.coordinates.length)map.fitBounds(L.geoJSON(f).getBounds(),{padding:[20,20]});}
-function renderMethod(){const m=D.meta;$('method').innerHTML='<b>Források</b><br>Busz: '+esc(m.busz)+'<br>Vasút: '+esc(m.vasut)+'<br>Autó: '+esc(m.auto)+'<br>Településadatok: '+esc(m.teir)+'<br>Központ és állomástáv: '+esc(m.kozpont)+'<br>Mintanap: '+esc(m.nap)+
+function renderMethod(){const m=D.meta;$('method').innerHTML='<b>Források</b><br>Busz: '+esc(m.busz)+'<br>Vasút: '+esc(m.vasut)+'<br>Autó: '+esc(m.auto)+'<br>Településadatok: '+esc(m.teir)+'<br>Központ és állomástáv: '+esc(m.kozpont)+'<br>Mintanap: '+esc(m.nap)+'<br>Intézmények: '+esc(m.intezmeny||'')+
  '<br><br><b>Funkcionális vonzáskörzet</b> (modell): minden település ahhoz a járásszékhelyhez (vagy Budapesthez) tartozik, amelyre a vonzás a legnagyobb. Vonzás = (regisztrált vállalkozások száma)^0,7 × e^(−0,13 × autós perc). Ingázási (honnan–hová) adat nem volt; a TEIR-táblában az eljárók aránya üres, ezért valós ingázószámot nem közlünk. A székhely bejáró általános iskolásainak száma a TEIR-ből származik.'+
  '<br><br><b>Eljutás</b>: menetrendi útkeresés (CSA), átszállás 3 perc, megállók között legfeljebb 400 m gyaloglás. Reggel jó: 6:40 és 7:45 közötti érkezés, legfeljebb 90 perc. Iskolából haza: 14:00 utáni első indulás 15:30-ig. Munkából haza: 16:15 utáni első indulás 17:30-ig.'+
  '<br><br><b>Csatlakozás</b>: minden vonatérkezésnél van-e a 400 m-en belüli megállóból 3+gyaloglás és 20 perc között induló busz, illetve minden vonatindulásnál előtte 20 percen belül érkező busz. Majdnem-csatlakozás: a busz legfeljebb 8 perccel rossz oldalon van.'+
  '<br><br><b>Vonalak</b>: az állomás–központ távolság súlya: ≤1 km 1,0; ≤2 km 0,6; ≤3 km 0,35; ≤5 km 0,15; felette 0,05. Ezzel súlyozzuk a népességet (ki tudja gyalog használni), és az ügyintézésnél a cél-oldali állomás távolságát is.'+
- '<br><br><b>Korlátok</b>: a 150-es vonal nincs a menetrendkönyvben, a 23-as állomásnevei nem olvashatók, a 154/155 csak egy irányban; HÉV és BKK nincs benne. A buszadat a december 13. utáni állapot (GTFS), a vasút a 2026/27-es könyv.';}
+ '<br><br><b>Térkép</b>: a vasútvonalak az OSM teljes hálózatát mutatják (nagyvasút, HÉV, kisvasút, teherforgalmú szakaszokkal együtt), egységes jelöléssel; a menetrendi vonalakra kattintva nyílik a vonal adatlapja.<br><br><b>Korlátok</b>: a 150-es vonal nincs a menetrendkönyvben, a 23-as állomásnevei nem olvashatók, a 154/155 csak egy irányban; HÉV és BKK nincs benne. A buszadat a december 13. utáni állapot (GTFS), a vasút a 2026/27-es könyv.';}
 $('tJ').onclick=()=>{for(const b of ['tJ','tL','tM'])$(b).classList.toggle('on',b==='tJ');$('pJ').hidden=false;$('pL').hidden=true;$('pM').hidden=true;};
 $('tL').onclick=()=>{for(const b of ['tJ','tL','tM'])$(b).classList.toggle('on',b==='tL');$('pJ').hidden=true;$('pL').hidden=false;$('pM').hidden=true;};
 $('tM').onclick=()=>{for(const b of ['tJ','tL','tM'])$(b).classList.toggle('on',b==='tM');$('pJ').hidden=true;$('pL').hidden=true;$('pM').hidden=false;};
