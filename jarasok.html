@@ -46,6 +46,7 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
 .evt td{white-space:nowrap}.evt td.w{white-space:normal}.chip{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;color:#fff}
 .fbtn{font-size:11px;padding:2px 7px;margin:2px 2px 0 0;border:1px solid var(--line);background:#fff;border-radius:99px;cursor:pointer}.fbtn.on{background:#173e58;color:#fff;border-color:#173e58}
 .basetiles{filter:grayscale(1) contrast(.9) brightness(1.08);opacity:.75}
+.bo{padding:3px 0;border-bottom:1px dotted #ddd}.bo:last-child{border-bottom:0}
 </style>
 </head>
 <body>
@@ -93,7 +94,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261203f');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261203g');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let AB=null,ABp=null,stMk={},stColor='busz',selA=null,fA='all',fT='all',D,H,JH,FZ,VL,NET,INS,PARG,lyrNet,lyrPar,lyrIns={},map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
 const STATUS={j:['#0ca30c','jó'],k:['#fab219','túl korai (6:40 előtt)'],h:['#ec835a','hosszú (90 perc felett)'],n:['#d03b3b','nincs eljutás']};
 const SEQ=['#cde2fb','#86b6ef','#3987e5','#1c5cab','#0d366b'];
@@ -242,14 +243,17 @@ async function openStation(n){if(selA&&stMk[selA])stMk[selA][0].setStyle({radius
   (r.bs.length?'<h3>Buszmegállók</h3><table><tr><th>Megálló</th><th class="n">Táv</th><th class="n">Indulás/nap</th><th>Vonalak</th></tr>'+r.bs.map(b=>'<tr><td>'+esc(b[0])+'</td><td class="n">'+b[1]+' m</td><td class="n">'+b[2]+'</td><td class="w">'+esc(b[3].slice(0,12).join(', '))+(b[3].length>12?' …':'')+'</td></tr>').join('')+'</table>':'<p class="muted">400 m-en belül nincs buszmegálló, így az állomásról busszal továbbutazni nem lehet.</p>')+'</div>';
  const F={all:['Egész nap',0,1440],r:['Reggel 5–9',300,540],n:['Napközben 9–14',540,840],d:['Délután 14–19',840,1140],e:['Este 19–',1140,1440]};
  const fc=(f,arr)=>(f&1&&r.F?' <span class="chip" style="background:#2a78d6" title="'+(arr?'innen jön: ':'ide megy: ')+esc(r.F)+'">F</span>':'')+(f&2&&r.M&&!(f&1&&r.M===r.F)?' <span class="chip" style="background:#7a3fbf" title="'+(arr?'innen jön: ':'ide megy: ')+esc(r.M)+'">M</span>':'');
- const tf=e=>fT==='all'||(fT==='F'?((e[7]&1)||e[5].some(o=>o[3]&1)):((e[7]&2)||e[5].some(o=>o[3]&2)));
+ const VK=r.VK||r.F||r.s;
+ const bl=(o,arr,m)=>{const tc=(o[5]||[]).map(Px).filter(Boolean);return '<div class="bo"'+(m?' style="opacity:.75"':'')+'><b>'+esc(Lx(o[1]))+'</b> '+(Px(o[2])||'?')+' – '+(Px(o[3])||'?')+fc(o[4]||0,!arr)+(m?'':'<br><small>'+(arr?o[0]+' perccel a vonat után indul':o[0]+' perccel a vonat előtt érkezik')+'</small>')+
+  '<br><small>'+(tc.length?'vonzáskörzetből '+(arr?'utána':'előtte')+': <b>'+tc.map(esc).join(', ')+'</b>':'<span class="muted">vonzáskörzeti települést '+(arr?'utána':'előtte')+' nem érint</span>')+'</small></div>';};
+ const tf=e=>fT==='all'||(fT==='F'?((e[7]&1)||e[5].some(o=>o[4]&1)):((e[7]&2)||e[5].some(o=>o[4]&2)));
  const rows=()=>r.ev.filter(e=>e[1]>=F[fA][1]&&e[1]<F[fA][2]&&tf(e)).map(e=>{const arr=e[0]===0,ok=e[5],miss=e[6];
    let st,col;if(!r.bs.length){st='nincs megálló';col='#9aa3ab';}else if(ok.length&&ok[0][0]<=20){st='jó';col='#0ca30c';}else if(ok.length){st='hosszú várakozás';col='#fab219';}else{st='nincs 45 percen belül';col='#d03b3b';}
-   const bus=ok.map(o=>(arr?'+':'−')+o[0]+' p: <b>'+esc(Lx(o[1]))+'</b>'+(Px(o[2])?(arr?' → ':' ← ')+esc(Px(o[2])):'')+fc(o[3]||0,!arr)).join('<br>');
-   const ms=(miss&&st!=='jó')?'<br><span style="color:#d03b3b">'+(arr?(miss[0]<=0?'elment '+Math.abs(miss[0])+' perccel előtte':'+'+miss[0]+' p-kor indul, átszállással nem érhető el'):(miss[0]>=0?'későn érkezik (+'+miss[0]+' p)':'−'+Math.abs(miss[0])+' p-kor érkezik, átszállással nem éri el'))+': '+esc(Lx(miss[1]))+(Px(miss[2])?(arr?' → ':' ← ')+esc(Px(miss[2])):'')+'</span>':'';
+   const bus=ok.map(o=>bl(o,arr)).join('');
+   const ms=(miss&&st!=='jó')?'<br><span style="color:#d03b3b">'+(arr?(miss[0]<=0?'elment '+Math.abs(miss[0])+' perccel előtte':'+'+miss[0]+' p-kor indul, átszállással nem érhető el'):(miss[0]>=0?'későn érkezik (+'+miss[0]+' p)':'−'+Math.abs(miss[0])+' p-kor érkezik, átszállással nem éri el'))+':</span>'+bl(miss,arr,1):'';
    return '<tr><td><b>'+hm(e[1])+'</b><br><small>'+(arr?'érk.':'ind.')+'</small></td><td>'+esc(e[2])+'<br><small>'+esc(e[3]||'')+'</small></td><td class="w">'+(arr?'innen: ':'ide: ')+esc(e[4]||'')+fc(e[7]||0,arr)+'</td><td class="w">'+(bus||'—')+ms+'</td><td><span class="chip" style="background:'+col+'">'+st+'</span></td></tr>';}).join('');
- const draw=()=>{$('evA').innerHTML='<table class="evt"><tr><th>Idő</th><th>Vonat</th><th>Irány</th><th>Busz (eltérés a vonathoz)</th><th>Állapot</th></tr>'+rows()+'</table>';for(const b of document.querySelectorAll('#fA .fbtn'))b.classList.toggle('on',b.dataset.f===fA);for(const b of document.querySelectorAll('#fT .fbtn'))b.classList.toggle('on',b.dataset.t===fT);};
- $('detA').innerHTML=head+'<div class="card"><h3>Vonatok és buszok időzítése</h3><div class="muted">Érkező vonatnál: a 45 percen belül induló buszok (+perc a vonat érkezése után), a legkorábbi elérhető 3 különböző viszonylattal; pirossal a közvetlenül előtte elment busz. Induló vonatnál: a 45 percen belül beérkező buszok (−perc a vonat indulása előtt); pirossal a későn érkező busz. Az átszállási idő 3 perc + gyaloglás a megállóig.</div>'+
+ const draw=()=>{$('evA').innerHTML='<table class="evt"><tr><th>Idő</th><th>Vonat</th><th>Irány</th><th>Csatlakozó busz: vonal, honnan – hová</th><th>Állapot</th></tr>'+rows()+'</table>';for(const b of document.querySelectorAll('#fA .fbtn'))b.classList.toggle('on',b.dataset.f===fA);for(const b of document.querySelectorAll('#fT .fbtn'))b.classList.toggle('on',b.dataset.t===fT);};
+ $('detA').innerHTML=head+'<div class="card"><h3>Vonatok és buszok időzítése</h3><div class="muted">Vonzáskörzet: <b>' + esc(VK) + '</b>. Minden busznál: a vonal száma, a járat kiinduló és végállomása (honnan – hová), mennyivel a vonat után indul / előtte érkezik, és hogy a ' + esc(VK) + ' vonzáskörzetébe tartozó települések közül melyeket érinti – érkező vonatnál a továbbutazás során, induló vonatnál a ráhordás során. Érkező vonatnál a 45 percen belül induló buszok, a legkorábbi 3 különböző viszonylat; pirossal a közvetlenül előtte elment busz. Induló vonatnál a 45 percen belül beérkező buszok; pirossal a későn érkező. Az átszállási idő 3 perc + gyaloglás a megállóig.</div>'+
   '<div id="fA">'+Object.entries(F).map(([k,v])=>'<button class="fbtn" data-f="'+k+'">'+v[0]+'</button>').join('')+'</div>'+
   ((r.F||r.M)?'<div id="fT"><button class="fbtn" data-t="all">Minden járat</button>'+(r.F?'<button class="fbtn" data-t="F">F: '+esc(r.F)+' felé/felől</button>':'')+(r.M&&r.M!==r.F?'<button class="fbtn" data-t="M">M: '+esc(r.M)+' felé/felől</button>':'')+'</div>':'')+
   '<div class="muted" style="margin-top:4px"><span class="chip" style="background:#2a78d6">F</span> a járat érinti a település funkcionális központját, <span class="chip" style="background:#7a3fbf">M</span> a megyeszékhelyet (induló vonatnál és továbbinduló busznál utána, érkező vonatnál és beérkező busznál előtte; a központ 3 km-es körzetében).</div><div id="evA"></div></div>';
