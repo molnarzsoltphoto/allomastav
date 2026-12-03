@@ -83,7 +83,7 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
   </section>
   <section id="pR" hidden>
     <div id="rKpi" class="muted">Ráhordási adatok betöltése…</div>
-    <div id="rSub" style="margin:6px 0"><button class="fbtn on" data-v="B">Buszjáratok</button><button class="fbtn" data-v="S">Vonateltolás</button><button class="fbtn" data-v="N">Új vonatok</button><button class="fbtn" data-v="T">Fenyőfa vonalanként</button></div>
+    <div id="rSub" style="margin:6px 0"><button class="fbtn on" data-v="B">Buszjáratok</button><button class="fbtn" data-v="S">Vonateltolás</button><button class="fbtn" data-v="N">Új vonatok</button><button class="fbtn" data-v="V">Vonalanként</button><button class="fbtn" data-v="T">Fenyőfa</button></div>
     <div id="rFilt"></div>
     <div id="rOut"></div>
   </section>
@@ -101,7 +101,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261203o');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261203p');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let AB=null,ABp=null,stMk={},stColor='busz',selA=null,fA='all',fT='all',D,H,JH,FZ,VL,NET,INS,PARG,lyrNet,lyrPar,lyrIns={},map,lyrSet,lyrJar,lyrFun,lyrRail,lyrSt,selJ=null,selL=null,metric='fa',showFun=true,showJar=true,showRail=true,showSt=false;
 const STATUS={j:['#0ca30c','jó'],k:['#fab219','túl korai (6:40 előtt)'],h:['#ec835a','hosszú (90 perc felett)'],n:['#d03b3b','nincs eljutás']};
 const SEQ=['#cde2fb','#86b6ef','#3987e5','#1c5cab','#0d366b'];
@@ -287,7 +287,7 @@ $('tJ').onclick=()=>showTab('J');$('tL').onclick=()=>showTab('L');$('tM').onclic
 $('tA').onclick=()=>{showTab('A');if(map&&!map.hasLayer(lyrSt)){lyrSt.addTo(map);$('cSt').checked=true;}stColor='busz';$('stCol').value='busz';paintSt();renderAList();loadAB();};
 
 // ---------- Ráhordás
-let rSO=false,rOK=false,RH=null,RHp=null,RR=null,RRp=null,rV='B',rQ='',rS='all',rD='all',rNC=false,rTab=null,rJ='',lyrRH=null,lyrRoute=null,rSel=-1;
+let rSort='',rW='all',rLine='',rSO=false,rOK=false,RH=null,RHp=null,RR=null,RRp=null,rV='B',rQ='',rS='all',rD='all',rNC=false,rTab=null,rJ='',lyrRH=null,lyrRoute=null,rSel=-1;
 async function loadRH(){if(RH)return RH;if(!RHp)RHp=getJSON('allomastav_rahordas_v1.json').then(x=>{RH=x;RH.bus.forEach((b,i)=>b.i=i);return x;});return RHp;}
 async function loadRR(){if(RR)return RR;if(!RRp)RRp=getJSON('allomastav_rahordas_utvonal_v1.json').then(x=>RR=x);return RRp;}
 const WINL={m:'reggel be (6:30–7:55 érk.)',s:'iskola után haza (13:00–15:40 ind.)',w:'munka után haza (15:30–17:55 ind.)',e:'ügyintézés (8–11 érk., 1–4 óra múlva vissza)'};
@@ -304,6 +304,20 @@ function explain(b){const a=b[4]===0,g=b[16],need=Math.round((3+b[17])*10)/10,s=
  if(g<need)out=(a?'<b>'+A+' perccel korábbra</b> kellene tenni a buszt':'<b>'+A+' perccel későbbre</b> kellene tenni a buszt')+(g>=0?' – most '+f1(Math.round((need-g)*10)/10)+' perc hiányzik az átszálláshoz.':'.');
  else out='A várakozás '+g+' perc, jónak legfeljebb 20 percet számolunk: '+(a?'<b>'+A+' perccel később</b> érkezhetne':'<b>'+A+' perccel korábban</b> indulhatna')+' a busz.';
  return head+' '+req+' '+out;}
+function agg(rows){const o={t:0,ok:0,e:0,mid:0,far:0,ws:0,wn:0,none:0};for(const b of rows){o.t++;const a=Math.abs(b[6]);if(b[6]===0)o.ok++;else if(a<=5)o.e++;else if(a<=15)o.mid++;else o.far++;if(b[20]==null)o.none++;else{o.ws+=b[20];o.wn++;}}o.aw=o.wn?Math.round(o.ws/o.wn):null;return o;}
+const waitTxt=b=>b[20]==null?'<span style="color:#d03b3b">1 órán belül nincs elérhető vonat</span>':(b[20]>=30?'<span style="color:#d03b3b">':b[20]>20?'<span style="color:#b26b00">':'<span>')+'várakozás: <b>'+b[20]+' perc</b></span>';
+const wOk=b=>rW==='all'||(rW==='none'?b[20]==null:(b[20]!=null&&b[20]>=+rW)||(b[20]==null));
+function aggCells(o){return '<td class="n">'+o.t+'</td><td class="n">'+pct(o.ok/o.t)+'</td><td class="n">'+o.e+'</td><td class="n">'+o.mid+'</td><td class="n">'+o.far+'</td><td class="n">'+(o.aw==null?'—':o.aw+' p')+'</td><td class="n">'+o.none+'</td>';}
+const aggHead='<th class="n">Futás</th><th class="n">Csatl.</th><th class="n">≤5 p</th><th class="n">5–15 p</th><th class="n">>15 p</th><th class="n">Átl. vár.</th><th class="n">1 órán belül nincs</th>';
+function rVon(){const P=RH.places;const by={};for(const b of RH.bus){(by[P[b[3]]]||(by[P[b[3]]]=[])).push(b);}
+ const tabs=rTabs();
+ if(!rLine||!RH.tree[rLine]){const L2=tabs.map(t=>{const rows=[];for(const r of RH.tree[t])if(by[r[0]]&&(!rJ||P[r[2]]===rJ))rows.push(...by[r[0]]);return [t,agg(rows)];}).filter(x=>x[1].t);
+  const key=rSort==='wait'?(x=>-(x[1].aw||0)):rSort==='share'?(x=>x[1].ok/x[1].t):(x=>-(x[1].e+x[1].mid));L2.sort((a,b)=>key(a)-key(b));
+  return '<div class="muted">Vasútvonalanként (menetrendi mező) a vonal állomásaihoz tartozó ráhordó buszfutások'+(rJ?' a(z) '+esc(rJ)+' területén':'')+'. Átl. vár.: a tényleges várakozás átlaga a legközelebbi elérhető, megfelelő irányú vonatig (busz→vonat) vagy a vonattól a buszig (vonat→busz); „1 órán belül nincs”: a futáshoz egy órán belül nincs elérhető vonat. Kattints egy vonalra az állomásonkénti bontásért.</div>'+
+  '<table class="rt"><tr><th>Vonal</th>'+aggHead+'</tr>'+L2.map(([t,o])=>'<tr class="rl" data-l="'+esc(t)+'" style="cursor:pointer"><td><span class="lk"><b>'+esc(t)+'</b></span> <small>'+esc(RH.tree_lines[t]||'')+'</small></td>'+aggCells(o)+'</tr>').join('')+'</table>';}
+ const rows=RH.tree[rLine].filter(r=>!rJ||P[r[2]]===rJ);
+ return '<div class="muted"><span class="lk" id="rlBack">← minden vonal</span> • <b>'+esc(rLine)+'</b> '+esc(RH.tree_lines[rLine]||'')+': állomásonként, a vonal mentén sorban. Kattints egy állomásra a futások időrendi listájáért.</div>'+
+  '<table class="rt"><tr><th>Állomás</th>'+aggHead+'</tr>'+rows.map(r=>{const o=agg(by[r[0]]||[]);return '<tr class="rs" data-st="'+esc(r[0])+'" data-j="'+esc(P[r[2]]||'')+'" style="cursor:pointer"><td><span class="lk">'+esc(r[0])+'</span><br><small>'+esc(P[r[2]]||'')+'</small></td>'+(o.t?aggCells(o):'<td colspan="7" class="muted">nincs ráhordó buszfutás</td>')+'</tr>';}).join('')+'</table>';}
 function stAgg(rows){const m={};for(const b of rows){const n=RH.places[b[3]];const o=m[n]||(m[n]={n:n,t:0,ok:0,e:0,j:RH.places[b[15]]});o.t++;if(b[6]===0)o.ok++;else if(Math.abs(b[6])<=5)o.e++;}return Object.values(m);}
 function paintRH(){if(!map||!RH)return;if(!lyrRH)lyrRH=L.layerGroup();lyrRH.clearLayers();
  const rows=RH.bus.filter(b=>!rJ||RH.places[b[15]]===rJ);const ag=stAgg(rows),has=new Set(ag.map(o=>o.n));
@@ -335,23 +349,28 @@ function rFilters(){
   (rJ?'<label>Keresés a járásban (állomás, település, vonal)</label><input id="rq" type="search" value="'+esc(rQ)+'">'+
   '<div style="margin-top:6px"><span class="muted">Mutat: </span>'+[['all','mind'],['bad','csak hibás'],['5','≤5 perc'],['15','≤15 perc'],['ok','működő']].map(([k,v])=>'<button class="fbtn'+(rS===k?' on':'')+'" data-s="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<div><span class="muted">Irány: </span>'+[['all','mind'],['0','busz → vonat'],['1','vonat → busz']].map(([k,v])=>'<button class="fbtn'+(rD===k?' on':'')+'" data-d="'+k+'">'+v+'</button>').join('')+
-  ' <label style="display:inline;font-weight:400"><input type="checkbox" id="rnc" style="width:auto"'+(rNC?' checked':'')+'> csak ütközés nélkül</label></div>':'');}
+  ' <label style="display:inline;font-weight:400"><input type="checkbox" id="rnc" style="width:auto"'+(rNC?' checked':'')+'> csak ütközés nélkül</label></div>'+
+  '<div><span class="muted">Várakozás: </span>'+[['all','mind'],['20','≥20 p'],['30','≥30 p'],['45','≥45 p'],['none','1 órán belül nincs vonat']].map(([k,v])=>'<button class="fbtn'+(rW===k?' on':'')+'" data-w="'+k+'">'+v+'</button>').join('')+'</div>'+
+  '<label>Rendezés</label><select id="rsort"><option value="">Időrend</option><option value="wait"'+(rSort==='wait'?' selected':'')+'>Legtöbb várakozás elöl</option><option value="shift"'+(rSort==='shift'?' selected':'')+'>Legnagyobb szükséges mozdítás elöl</option></select>':
+  '<label>Rendezés</label><select id="rsort"><option value="">Legtöbb javítható futás elöl</option><option value="share"'+(rSort==='share'?' selected':'')+'>Legrosszabb csatlakozási arány elöl</option><option value="wait"'+(rSort==='wait'?' selected':'')+'>Legtöbb átlagos várakozás elöl</option></select>');}
+ if(rV==='V')return rJsel()+'<label>Rendezés</label><select id="rsort"><option value="">Legtöbb javítható futás elöl</option><option value="share"'+(rSort==='share'?' selected':'')+'>Legrosszabb csatlakozási arány elöl</option><option value="wait"'+(rSort==='wait'?' selected':'')+'>Legtöbb átlagos várakozás elöl</option></select>';
  if(rV==='S'||rV==='N')return rJsel()+'<label>Keresés (vonat, település, központ, vonal)</label><input id="rq" type="search" value="'+esc(rQ)+'">'+(rV==='S'?'<label style="font-weight:400"><input type="checkbox" id="rso" style="width:auto"'+(rSO?' checked':'')+'> csak ahol település munkába/iskolába járása is javul</label><label style="font-weight:400;margin-top:2px"><input type="checkbox" id="rok" style="width:auto"'+(rOK?' checked':'')+'> csak pálya- és csatlakozásütközés nélkül</label>':'');
  const tabs=rTabs();if(!tabs.includes(rTab))rTab=tabs[0]||null;
  return rJsel()+'<label>Vasútvonal'+(rJ?' (a járáson áthaladók)':'')+'</label><select id="rtab">'+tabs.map(t=>'<option value="'+esc(t)+'"'+(t===rTab?' selected':'')+'>'+esc(t)+' • '+esc(RH.tree_lines[t]||'')+'</option>').join('')+'</select>';}
 function rBus(){const P=RH.places,Ln=RH.lines;
- if(!rJ){const m={};for(const b of RH.bus){const j=P[b[15]];if(!j)continue;const o=m[j]||(m[j]={j:j,t:0,ok:0,e:0,mid:0,far:0});o.t++;const a=Math.abs(b[6]);if(b[6]===0)o.ok++;else if(a<=5)o.e++;else if(a<=15)o.mid++;else o.far++;}
-  const rows=Object.values(m).sort((a,b)=>(b.e+b.mid)-(a.e+a.mid));
+ if(!rJ){const g={};for(const b of RH.bus){const j=P[b[15]];if(j)(g[j]||(g[j]=[])).push(b);}
+  const rows=Object.entries(g).map(([j,bs])=>Object.assign(agg(bs),{j:j}));
+  const key=rSort==='wait'?(o=>-(o.aw||0)):rSort==='share'?(o=>o.ok/o.t):(o=>-(o.e+o.mid));rows.sort((a,b)=>key(a)-key(b));
   return '<div class="muted">Járásonként a ráhordó buszfutások (állomásonként, irányonként) és a csatlakozásuk. Sorrend: a legfeljebb 15 perces mozdítással javítható futások száma. Kattints egy járásra az időrendi listáért; a térképen az állomások a csatlakozó arány szerint színezve.</div>'+
-  '<table class="rt"><tr><th>Járás</th><th class="n">Futás</th><th class="n">Csatlakozik</th><th class="n">≤5 p</th><th class="n">5–15 p</th><th class="n">>15 p</th></tr>'+rows.map(o=>'<tr class="rj" data-j="'+esc(o.j)+'" style="cursor:pointer"><td><span class="lk">'+esc(o.j)+'</span></td><td class="n">'+o.t+'</td><td class="n">'+pct(o.ok/o.t)+'</td><td class="n">'+o.e+'</td><td class="n">'+o.mid+'</td><td class="n">'+o.far+'</td></tr>').join('')+'</table>';}
+  '<table class="rt"><tr><th>Járás</th>'+aggHead+'</tr>'+rows.map(o=>'<tr class="rj" data-j="'+esc(o.j)+'" style="cursor:pointer"><td><span class="lk">'+esc(o.j)+'</span></td>'+aggCells(o)+'</tr>').join('')+'</table>';}
  const q=norm(rQ);
- const rows=RH.bus.filter(b=>P[b[15]]===rJ&&(rS==='all'||(rS==='ok'?b[6]===0:rS==='bad'?b[6]!==0:(b[6]!==0&&Math.abs(b[6])<=+rS)))&&(rD==='all'||b[4]===+rD)&&(!rNC||!b[14].length)&&(!q||norm(Ln[b[0]]+' '+P[b[1]]+' '+P[b[2]]+' '+P[b[3]]+' '+b[13].map(i=>P[i]).join(' ')).includes(q))).sort((a,b)=>a[5]-b[5]||a[3]-b[3]);
+ const rows=RH.bus.filter(b=>P[b[15]]===rJ&&(rS==='all'||(rS==='ok'?b[6]===0:rS==='bad'?b[6]!==0:(b[6]!==0&&Math.abs(b[6])<=+rS)))&&(rD==='all'||b[4]===+rD)&&(!rNC||!b[14].length)&&(!q||norm(Ln[b[0]]+' '+P[b[1]]+' '+P[b[2]]+' '+P[b[3]]+' '+b[13].map(i=>P[i]).join(' ')).includes(q))).filter(wOk).sort(rSort==='wait'?((a,b)=>(b[20]==null?999:b[20])-(a[20]==null?999:a[20])):rSort==='shift'?((a,b)=>Math.abs(b[6])-Math.abs(a[6])):((a,b)=>a[5]-b[5]||a[3]-b[3]));
  return '<div class="muted"><b>'+esc(rJ)+'</b>: '+rows.length+' ráhordó buszfutás időrendben (a busz ideje az állomásnál). Egy sorra kattintva a térképen megjelenik a járat útvonala.</div>'+
  '<table class="rt"><tr><th>Idő</th><th>Állomás, busz</th><th>Vonat</th><th>Csatlakozás</th></tr>'+rows.map(b=>{const a=b[4]===0;
   return '<tr data-i="'+b.i+'" style="cursor:pointer"><td><b>'+hm(b[5])+'</b><br><small>'+(a?'busz→vonat':'vonat→busz')+'</small></td>'+
   '<td><b>'+esc(P[b[3]])+'</b><br><b>'+esc(Ln[b[0]])+'</b> '+esc(P[b[1]])+' – '+esc(P[b[2]])+'<br><small>'+(a?'hozza: ':'viszi: ')+b[13].map(i=>esc(P[i])).join(', ')+' ('+fmt(b[11])+' fő)</small></td>'+
   '<td>'+esc(b[7])+' <small>'+esc(b[8]||'')+'</small><br><small>'+(a?'indul '+hm(b[10])+' → '+esc(P[b[9]]):'érkezik '+hm(b[10])+' ← '+esc(P[b[9]]))+'</small></td>'+
-  '<td><span class="chip" style="background:'+sCol(b[6])+'">'+(b[6]===0?'csatlakozik':(b[6]>0?'+':'−')+Math.abs(b[6])+' p')+'</span><br><small>'+explain(b)+'</small>'+(b[14].length?'<br><small style="color:#d03b3b">Ütközés: '+b[14].map(esc).join('; ')+'</small>':'')+'</td></tr>';}).join('')+'</table>';}
+  '<td><span class="chip" style="background:'+sCol(b[6])+'">'+(b[6]===0?'csatlakozik':(b[6]>0?'+':'−')+Math.abs(b[6])+' p')+'</span><br><small>'+waitTxt(b)+'<br>'+explain(b)+'</small>'+(b[14].length?'<br><small style="color:#d03b3b">Ütközés: '+b[14].map(esc).join('; ')+'</small>':'')+'</td></tr>';}).join('')+'</table>';}
 function rShift(){const q=norm(rQ);
  const rows=RH.shifts.filter(x=>(!rJ||x.j.includes(rJ))&&(!rSO||x.gain_n)&&(!rOK||x.ok)&&(!q||norm(x.n+' '+x.f+' '+x.to+' '+x.l.join(' ')+' '+x.gain.map(g=>g[0]).join(' ')+' '+x.bus_fix_lines.join(' ')).includes(q)));
  const L2=(a,n,t)=>a&&a.length?'<br><span style="color:#d03b3b">'+t+' ('+n+'): '+a.map(esc).join('; ')+'</span>':'';
@@ -391,10 +410,12 @@ async function renderR(){const r=await loadRH();const s=r.stats;
  $('rKpi').innerHTML='<div class="kpis"><div><b>'+pct(s.working/s.items)+'</b><small>ráhordó buszfutásból csatlakozik vonathoz ('+fmt(s.working)+' / '+fmt(s.items)+')</small></div><div><b>'+fmt(s.easy)+'</b><small>≤5 perc mozdítással javítható ('+fmt(s.easy_free)+' ütközés nélkül)</small></div><div><b>'+fmt(s.mid)+'</b><small>5–15 perc mozdítással ('+fmt(s.mid_free)+' ütközés nélkül)</small></div></div>';
  for(const b of document.querySelectorAll('#rSub .fbtn'))b.classList.toggle('on',b.dataset.v===rV);
  $('rFilt').innerHTML=rFilters();
- const out=()=>{$('rOut').innerHTML=rV==='B'?rBus():rV==='S'?rShift():rV==='N'?rNew():rTree();bindLk();};out();
+ const out=()=>{$('rOut').innerHTML=rV==='B'?rBus():rV==='V'?rVon():rV==='S'?rShift():rV==='N'?rNew():rTree();bindLk();};out();
  const qi=$('rq');if(qi){qi.oninput=()=>{rQ=qi.value;out();};}
  for(const b of document.querySelectorAll('#rFilt [data-s]'))b.onclick=()=>{rS=b.dataset.s;renderR();};
  for(const b of document.querySelectorAll('#rFilt [data-d]'))b.onclick=()=>{rD=b.dataset.d;renderR();};
+ for(const b of document.querySelectorAll('#rFilt [data-w]'))b.onclick=()=>{rW=b.dataset.w;renderR();};
+ if($('rsort'))$('rsort').onchange=e=>{rSort=e.target.value;renderR();};
  if($('rj'))$('rj').onchange=e=>{rJ=e.target.value;rQ='';renderR();fitJ();};
  if($('rso'))$('rso').onchange=e=>{rSO=e.target.checked;renderR();};
  if($('rok'))$('rok').onchange=e=>{rOK=e.target.checked;renderR();};
@@ -404,9 +425,12 @@ async function renderR(){const r=await loadRH();const s=r.stats;
 function fitJ(){if(!rJ||!map)return;const ll=RH.bus.filter(b=>RH.places[b[15]]===rJ).map(b=>stMk[RH.places[b[3]]]).filter(Boolean).map(m=>m[0].getLatLng());if(ll.length)map.fitBounds(L.latLngBounds(ll).pad(0.3));}
 function bindLk(){for(const e of document.querySelectorAll('#rOut [data-st]'))e.onclick=()=>{const m=stMk[e.dataset.st];if(m){map.setView(m[0].getLatLng(),Math.max(map.getZoom(),12));}};
  for(const e of document.querySelectorAll('#rOut tr.rj'))e.onclick=()=>{rJ=e.dataset.j;rQ='';renderR();fitJ();};
- for(const e of document.querySelectorAll('#rOut tr[data-i]'))e.onclick=()=>showRoute(+e.dataset.i);}
+ for(const e of document.querySelectorAll('#rOut tr[data-i]'))e.onclick=()=>showRoute(+e.dataset.i);
+ for(const e of document.querySelectorAll('#rOut tr.rl'))e.onclick=()=>{rLine=e.dataset.l;renderR();fitLine(rLine);};
+ for(const e of document.querySelectorAll('#rOut tr.rs'))e.onclick=()=>{rV='B';rJ=e.dataset.j;rQ=e.dataset.st;rSort='';renderR();const m=stMk[e.dataset.st];if(m)map.setView(m[0].getLatLng(),12);};
+ if($('rlBack'))$('rlBack').onclick=()=>{rLine='';renderR();};}
 function fitLine(tab){const f=VL&&VL.features.find(x=>x.properties.tab===tab);if(f&&map&&f.geometry.coordinates.length)map.fitBounds(L.geoJSON(f).getBounds(),{padding:[20,20]});}
-for(const b of document.querySelectorAll('#rSub .fbtn'))b.onclick=()=>{rV=b.dataset.v;rQ='';renderR();if(rV==='T')fitLine(rTab||'40');};
+for(const b of document.querySelectorAll('#rSub .fbtn'))b.onclick=()=>{rV=b.dataset.v;rQ='';rSort='';renderR();if(rV==='T')fitLine(rTab||'40');};
 $('tR').onclick=()=>{showTab('R');renderR();};
 $('qA').oninput=renderAList;$('sortA').onchange=renderAList;
 $('qJ').oninput=renderJList;$('sortJ').onchange=renderJList;$('qL').oninput=renderLList;$('fL').onchange=renderLList;
