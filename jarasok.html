@@ -45,6 +45,7 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
 @media(max-width:860px){main{display:flex;flex-direction:column;height:auto}#map{height:55vh;order:1}aside{order:2}}
 .evt td{white-space:nowrap}.evt td.w{white-space:normal}.chip{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;color:#fff}
 .fbtn{font-size:11px;padding:2px 7px;margin:2px 2px 0 0;border:1px solid var(--line);background:#fff;border-radius:99px;cursor:pointer}.fbtn.on{background:#173e58;color:#fff;border-color:#173e58}
+.basetiles{filter:grayscale(1) contrast(.9) brightness(1.08);opacity:.75}
 </style>
 </head>
 <body>
@@ -145,7 +146,7 @@ async function boot(){
 }
 function makeMap(){
  map=L.map('map',{preferCanvas:true}).setView([47.15,19.4],7);
- L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',subdomains:'abcd',maxZoom:18}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',className:'basetiles',attribution:'&copy; OpenStreetMap közreműködők'}).addTo(map);
  lyrSet=L.geoJSON(H,{style:f=>({color:'#ffffff',weight:.4,fillColor:colorOf(f.properties.NAME)||'#ddd',fillOpacity:.78}),
    onEachFeature:(f,l)=>{l.on('click',()=>showSett(f.properties.NAME));l.bindTooltip(()=>tipSett(f.properties.NAME),{sticky:true});}}).addTo(map);
  lyrJar=L.geoJSON(JH,{style:{color:'#5b6b78',weight:1,dashArray:'4 4',fill:false},interactive:false}).addTo(map);
