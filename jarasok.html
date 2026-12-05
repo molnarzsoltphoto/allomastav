@@ -108,7 +108,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261205b');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261205c');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let parK='all';const PARC={T:['#e8590c','#9c3606'],H:['#c2399a','#8a1f6b']};
 async function loadPar(){if(PARG)return;setStatus('párhuzamos menetek…');PARG=await getJSON('allomastav_parhuzamos_v1.geojson');setStatus('');paintPar();}
 function paintPar(){lyrPar.clearLayers();
@@ -465,7 +465,7 @@ function paintJV(){if(!map)return;if(lyrJV)map.removeLayer(lyrJV);if(lyrJVL)map.
  const ps=JV.props.filter(jvFilt);const by={};
  for(const p of ps){if(p[4])(by[p[4]]||(by[p[4]]=[])).push(p);else{const f=jvLine(p[6]);if(!f)continue;
    L.geoJSON(f,{style:{color:jvC(p[2]),weight:6,opacity:.55,dashArray:'10 8',lineCap:'butt'}}).bindTooltip('<b>'+esc(p[0])+' '+esc(JV.tc[p[2]][1])+'</b><br>'+esc(p[3])+' ('+esc(p[1])+')',{sticky:true}).on('click',()=>{jvQ=p[0].toLowerCase();$('qP').value=p[0];renderJV();}).addTo(lyrJVL);}}
- for(const [n,s] of Object.entries(JV.st)){if(by[n]||(jvM&&s[1]!==jvM))continue;L.circleMarker([s[8],s[9]],{radius:3.5,color:n===jvSel?'#0b0b0b':'#fff',weight:n===jvSel?3:1,fillColor:'#9aa3aa',fillOpacity:.9}).bindTooltip('<b>'+esc(n)+'</b> ('+esc(s[0])+')<br><span class="muted">nincs javaslat – kattints az adatlapért</span>',{sticky:true}).on('click',()=>openJV(n)).addTo(lyrJV);}
+ for(const [n,s] of Object.entries(JV.st)){if(by[n]||(jvM&&s[1]!==jvM))continue;L.circleMarker([s[8],s[9]],{radius:Math.min(9,3.5+Math.sqrt(s[3])/60),color:n===jvSel?'#0b0b0b':'#fff',weight:n===jvSel?3:1,fillColor:'#9aa3aa',fillOpacity:.9}).bindTooltip('<b>'+esc(n)+'</b> ('+esc(s[0])+')<br><span class="muted">nincs javaslat – kattints az adatlapért</span>',{sticky:true}).on('click',()=>openJV(n)).addTo(lyrJV);}
  for(const [n,L2] of Object.entries(by)){const s=JV.st[n];if(!s)continue;const t=Math.min(...L2.map(p=>p[2]));
   const m=L.circleMarker([s[8],s[9]],{radius:Math.min(13,5+Math.sqrt(s[3])/45),color:n===jvSel?'#0b0b0b':'#fff',weight:n===jvSel?3:1.5,fillColor:jvC(t),fillOpacity:.95});
   m.bindTooltip('<b>'+esc(n)+'</b> ('+esc(s[0])+')<br>'+L2.map(p=>jvChip(p[2],p[0])+' '+esc(JV.tc[p[2]][1])).join('<br>'),{sticky:true});m.on('click',()=>openJV(n));m.addTo(lyrJV);}
@@ -474,7 +474,9 @@ function renderJV(){const o=$('jvOut');if(!JV){o.innerHTML='<div class="muted">B
  $('jvTypes').innerHTML=JV.types.map(t=>'<button class="fbtn'+(jvT.has(t[0])?' on':'')+'" data-t="'+t[0]+'" style="'+(jvT.has(t[0])?'background:'+t[2]+';border-color:'+t[2]:'')+'"><span class="dot" style="background:'+(jvT.has(t[0])?'#fff':t[2])+'"></span> '+t[0]+'. '+esc(t[1])+' <b>'+JV.props.filter(p=>p[2]===t[0]&&(!jvM||p[1]===jvM)).length+'</b></button>').join('');
  for(const b of $('jvTypes').querySelectorAll('button'))b.onclick=()=>{const t=+b.dataset.t;jvT.has(t)?jvT.delete(t):jvT.add(t);renderJV();};
  const ps=JV.props.filter(jvFilt).sort((a,b)=>a[2]-b[2]||(b[9]||0)-(a[9]||0));
- $('jvList').innerHTML=ps.slice(0,400).map(p=>'<div data-p="'+esc(p[0])+'"><span>'+jvChip(p[2],p[0])+' <b>'+esc(p[4]||('vonal '+p[3]))+'</b> <small>'+esc(p[4]?p[5]:p[1])+'</small></span><small>'+esc(p[4]?p[1]:'')+'</small></div>').join('')+(ps.length>400?'<div class="muted">… és még '+(ps.length-400)+'</div>':'')+(ps.length?'':'<div class="muted">Nincs a szűrésnek megfelelő javaslat.</div>');
+ const extra=jvQ?Object.entries(JV.st).filter(([n,x])=>!JV.bySt[n]&&(!jvM||x[1]===jvM)&&(n+' '+x[0]).toLowerCase().includes(jvQ)).slice(0,50):[];
+ $('jvList').innerHTML=extra.map(([n,x])=>'<div data-s="'+esc(n)+'"><span><span class="chip" style="background:#9aa3aa">–</span> <b>'+esc(n)+'</b> <small>'+esc(x[0])+' • nincs javaslat</small></span><small>'+esc(x[1])+'</small></div>').join('')+ps.slice(0,400).map(p=>'<div data-p="'+esc(p[0])+'"><span>'+jvChip(p[2],p[0])+' <b>'+esc(p[4]||('vonal '+p[3]))+'</b> <small>'+esc(p[4]?p[5]:p[1])+'</small></span><small>'+esc(p[4]?p[1]:'')+'</small></div>').join('')+(ps.length>400?'<div class="muted">… és még '+(ps.length-400)+'</div>':'')+(ps.length||extra.length?'':'<div class="muted">Nincs a szűrésnek megfelelő javaslat.</div>');
+ for(const d of $('jvList').querySelectorAll('div[data-s]'))d.onclick=()=>openJV(d.dataset.s);
  for(const d of $('jvList').querySelectorAll('div[data-p]'))d.onclick=()=>{const p=JV.props.find(x=>x[0]===d.dataset.p);if(p[4])openJV(p[4]);else jvLineCard(p);};
  paintJV();if(jvSel)openJV(jvSel,true);}
 function jvLineCard(p){jvSel=null;const sts=Object.entries(JV.st).filter(([n,s])=>s[1]===p[1]&&s[4].includes(p[6])).sort((a,b)=>b[1][5]-a[1][5]);
