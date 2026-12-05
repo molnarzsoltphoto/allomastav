@@ -88,7 +88,7 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
     <div id="rOut"></div>
   </section>
   <section id="pP" hidden>
-    <div class="muted">Szabályalapú, vizsgálandó javaslatok állomásonként és vonalanként (megyei összesítésből). A pont színe a legelső javaslattípus; a szaggatott vonal vonalszintű javaslat.</div>
+    <div class="muted">Szabályalapú, vizsgálandó javaslatok a hivatásforgalom irányában (reggel a székhelyek, nagyvárosok felé, délután vissza). Minden vasúti megálló szerepel, amelytől 500 m-en belül van buszmegálló; a szürke pontok javaslat nélküliek, de az adatlapjuk megnyitható.</div>
     <div id="jvTypes" style="margin:6px 0"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><select id="jvM"></select><input id="qP" type="search" placeholder="Állomás, település, azonosító"></div>
     <div id="jvList" class="list"></div>
@@ -108,7 +108,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261205a');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261205b');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let parK='all';const PARC={T:['#e8590c','#9c3606'],H:['#c2399a','#8a1f6b']};
 async function loadPar(){if(PARG)return;setStatus('párhuzamos menetek…');PARG=await getJSON('allomastav_parhuzamos_v1.geojson');setStatus('');paintPar();}
 function paintPar(){lyrPar.clearLayers();
@@ -455,7 +455,7 @@ boot();
 let JV=null,JVp=null,lyrJV=null,lyrJVL=null,jvT=new Set([1,2,3,4,5,6,7]),jvM='',jvQ='',jvSel=null;
 async function loadJV(){if(JV)return JV;if(!JVp)JVp=Promise.all([getJSON('allomastav_javaslatok_v1.json'),loadRH()]).then(([x])=>{JV=x;JV.tc={};for(const t of x.types)JV.tc[t[0]]=t;JV.bySt={};JV.byLine={};
   for(const p of x.props){if(p[4])(JV.bySt[p[4]]||(JV.bySt[p[4]]=[])).push(p);else (JV.byLine[p[1]+'|'+p[6]]||(JV.byLine[p[1]+'|'+p[6]]=[])).push(p);}
-  JV.rh={};RH.bus.forEach((b,i)=>{const n=RH.places[b[3]];(JV.rh[n]||(JV.rh[n]=[])).push(i);});return x;});return JVp;}
+  JV.rh={};for(const i of x.comm){const n=RH.places[RH.bus[i][3]];(JV.rh[n]||(JV.rh[n]=[])).push(i);}return x;});return JVp;}
 const jvC=t=>JV.tc[t][2];
 const jvChip=(t,txt)=>'<span class="chip" style="background:'+jvC(t)+'">'+esc(txt)+'</span>';
 function jvLineProps(name){const s=JV.st[name];if(!s)return [];const out=[];for(const t of s[4])for(const p of (JV.byLine[s[1]+'|'+t]||[]))out.push(p);return out;}
@@ -465,6 +465,7 @@ function paintJV(){if(!map)return;if(lyrJV)map.removeLayer(lyrJV);if(lyrJVL)map.
  const ps=JV.props.filter(jvFilt);const by={};
  for(const p of ps){if(p[4])(by[p[4]]||(by[p[4]]=[])).push(p);else{const f=jvLine(p[6]);if(!f)continue;
    L.geoJSON(f,{style:{color:jvC(p[2]),weight:6,opacity:.55,dashArray:'10 8',lineCap:'butt'}}).bindTooltip('<b>'+esc(p[0])+' '+esc(JV.tc[p[2]][1])+'</b><br>'+esc(p[3])+' ('+esc(p[1])+')',{sticky:true}).on('click',()=>{jvQ=p[0].toLowerCase();$('qP').value=p[0];renderJV();}).addTo(lyrJVL);}}
+ for(const [n,s] of Object.entries(JV.st)){if(by[n]||(jvM&&s[1]!==jvM))continue;L.circleMarker([s[8],s[9]],{radius:3.5,color:n===jvSel?'#0b0b0b':'#fff',weight:n===jvSel?3:1,fillColor:'#9aa3aa',fillOpacity:.9}).bindTooltip('<b>'+esc(n)+'</b> ('+esc(s[0])+')<br><span class="muted">nincs javaslat – kattints az adatlapért</span>',{sticky:true}).on('click',()=>openJV(n)).addTo(lyrJV);}
  for(const [n,L2] of Object.entries(by)){const s=JV.st[n];if(!s)continue;const t=Math.min(...L2.map(p=>p[2]));
   const m=L.circleMarker([s[8],s[9]],{radius:Math.min(13,5+Math.sqrt(s[3])/45),color:n===jvSel?'#0b0b0b':'#fff',weight:n===jvSel?3:1.5,fillColor:jvC(t),fillOpacity:.95});
   m.bindTooltip('<b>'+esc(n)+'</b> ('+esc(s[0])+')<br>'+L2.map(p=>jvChip(p[2],p[0])+' '+esc(JV.tc[p[2]][1])).join('<br>'),{sticky:true});m.on('click',()=>openJV(n));m.addTo(lyrJV);}
@@ -483,19 +484,20 @@ function jvLineCard(p){jvSel=null;const sts=Object.entries(JV.st).filter(([n,s])
   sts.map(([n,s])=>{const J=s[11];return '<tr data-s="'+esc(n)+'" style="cursor:pointer"><td><span class="lk">'+esc(n)+'</span><br><small>'+esc(s[0])+' → '+esc(s[10])+'</small></td><td class="n">'+s[5]+'</td>'+(J?'<td class="n">'+J[0]+'</td><td class="n">'+J[4]+'</td><td class="n">'+(J[3]??'—')+'</td><td class="n">'+(J[7]??'—')+'</td>':'<td colspan="4" class="muted">székhely</td>')+'</tr>';}).join('')+'</table></div>';
  for(const r of $('jvOut').querySelectorAll('tr[data-s]'))r.onclick=()=>openJV(r.dataset.s);}
 function hbar(rows,max,unit){return rows.map(([lab,v,c])=>'<div style="display:grid;grid-template-columns:52px 1fr 54px;gap:6px;align-items:center;font-size:12px;margin:2px 0"><span>'+lab+'</span><div class="bar" style="height:10px"><i style="width:'+(v==null||!max?0:Math.max(2,100*v/max))+'%;background:'+c+'"></i></div><b class="n" style="text-align:right">'+(v==null?'—':String(v).replace('.',',')+unit)+'</b></div>').join('');}
-function tline(rows){// rows: [[label,color,[[min,title,color?]]]]
- const W=470,x0=76,x1=W-6,a=300,b=1380,X=m=>x0+(x1-x0)*(Math.min(b,Math.max(a,m))-a)/(b-a);let s='<svg viewBox="0 0 '+W+' '+(rows.length*22+18)+'" style="width:100%;display:block">';
- for(let h=6;h<=22;h+=2){const x=X(h*60);s+='<line x1="'+x+'" x2="'+x+'" y1="0" y2="'+rows.length*22+'" stroke="#eceae4"/><text x="'+x+'" y="'+(rows.length*22+13)+'" font-size="10" text-anchor="middle" fill="#898781">'+h+'</text>';}
+function tline(rows,a=300,b=1380){// rows: [[label,color,[[min,title,color?]]]]
+ const W=470,x0=96,x1=W-6,X=m=>x0+(x1-x0)*(Math.min(b,Math.max(a,m))-a)/(b-a);let s='<svg viewBox="0 0 '+W+' '+(rows.length*22+18)+'" style="width:100%;display:block">';
+ for(let h=Math.ceil(a/120)*2;h*60<=b;h+=2){const x=X(h*60);s+='<line x1="'+x+'" x2="'+x+'" y1="0" y2="'+rows.length*22+'" stroke="#eceae4"/><text x="'+x+'" y="'+(rows.length*22+13)+'" font-size="10" text-anchor="middle" fill="#898781">'+h+'</text>';}
  rows.forEach(([lab,c,ev],i)=>{const y=i*22+4;s+='<text x="0" y="'+(y+11)+'" font-size="11" fill="#52514e">'+esc(lab)+'</text>';for(const e of ev)s+='<rect x="'+(X(e[0])-1.5)+'" y="'+y+'" width="3" height="14" rx="1" fill="'+(e[2]||c)+'"><title>'+esc(e[1])+'</title></rect>';});
  return s+'</svg>';}
-function jvTarget(name,g,T,key){if(!T)return '';const tl=JV.tl[key]||{v:[],b:[]};
- const par=b=>tl.v.some(v=>Math.abs(v[0]-b[0])<=10&&Math.abs(v[0]+v[1]-b[0]-b[1])<=15);
- const np=tl.b.filter(par).length;
- return '<h3>'+esc(g)+' felé (közvetlen menetek)</h3>'+
-  '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="muted">Menet/nap oda (vissza)</div>'+hbar([['vonat',T[0],'#1c5cab'],['busz',T[4],'#eb6834']],Math.max(T[0],T[4],1),'')+'<div class="muted" style="font-size:11px">vissza: '+T[1]+' vonat, '+T[5]+' busz</div></div>'+
-  '<div><div class="muted">Menetidő (perc)</div>'+hbar([['vonat',T[3],'#1c5cab'],['busz',T[7],'#eb6834'],['autó',T[8],'#898781']],Math.max(T[3]||0,T[7]||0,T[8]||0,1),'')+'<div class="muted" style="font-size:11px">követés: vonat '+(T[2]?T[2]+' p':'—')+', busz '+(T[6]?T[6]+' p':'—')+'</div></div></div>'+
-  tline([['vonat','#1c5cab',tl.v.map(v=>[v[0],v[2]+' vonat '+hm(v[0])+' → '+hm(v[0]+v[1])+' ('+v[1]+' p) '+(JV.tn[v[2]]||'')])],['busz','#eb6834',tl.b.map(b=>[b[0],b[2]+' busz '+hm(b[0])+' → '+hm(b[0]+b[1])+' ('+b[1]+' p)'+(par(b)?' – párhuzamos egy vonattal':''),par(b)?'#c2399a':null])]])+
-  '<div class="muted" style="font-size:11px">Egy jel = egy indulás '+esc(name)+' felől. <span class="dot" style="background:#c2399a"></span> busz, amely közel azonos időben jár, mint egy vonat ugyanide ('+np+' db).</div>';}
+function jvTarget(name,g,T,key){if(!T)return '';const tl=JV.tl[key]||{v:[],b:[],vv:[],bv:[]};
+ const par=(b,V)=>V.some(v=>Math.abs(v[0]-b[0])<=10&&Math.abs(v[0]+v[1]-b[0]-b[1])<=15);
+ const np=tl.b.filter(b=>par(b,tl.v)).length+tl.bv.filter(b=>par(b,tl.vv)).length;
+ const ev=(L2,V,kind,nm)=>L2.map(x=>[x[0],x[2]+' '+kind+' '+hm(x[0])+' → '+hm(x[0]+x[1])+' ('+x[1]+' p)'+(kind==='vonat'&&JV.tn[x[2]]?' '+JV.tn[x[2]]:'')+(V&&par(x,V)?' – párhuzamos egy vonattal':''),V&&par(x,V)?'#c2399a':null]);
+ return '<h3>'+esc(g)+' – hivatásforgalom</h3>'+
+  '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="muted">Reggel oda (érk. 5–9) / délután vissza (ind. 13–19)</div>'+hbar([['vonat',T[0],'#1c5cab'],['busz',T[4],'#eb6834']],Math.max(T[0],T[4],T[1],T[5],1),'')+'<div style="height:4px"></div>'+hbar([['vonat',T[1],'#7fa6d6'],['busz',T[5],'#f2a27f']],Math.max(T[0],T[4],T[1],T[5],1),'')+'<div class="muted" style="font-size:11px">felső pár: reggel oda, alsó pár: délután vissza</div></div>'+
+  '<div><div class="muted">Menetidő reggel (perc)</div>'+hbar([['vonat',T[3],'#1c5cab'],['busz',T[7],'#eb6834'],['autó',T[8],'#898781']],Math.max(T[3]||0,T[7]||0,T[8]||0,1),'')+'<div class="muted" style="font-size:11px">reggeli követés: vonat '+(T[2]?T[2]+' p':'—')+', busz '+(T[6]?T[6]+' p':'—')+'</div></div></div>'+
+  tline([['reggel vonat','#1c5cab',ev(tl.v,null,'vonat')],['reggel busz','#eb6834',ev(tl.b,tl.v,'busz')],['délután vonat','#1c5cab',ev(tl.vv,null,'vonat')],['délután busz','#eb6834',ev(tl.bv,tl.vv,'busz')]],240,1200)+
+  '<div class="muted" style="font-size:11px">Reggel: indulás '+esc(name)+' felől, beérkezés '+esc(g)+'-ba/be 5–9 óra között; délután: indulás '+esc(g)+' felől 13–19 óra között. <span class="dot" style="background:#c2399a"></span> busz, amely közel azonos időben jár, mint egy vonat ugyanott ('+np+' db).</div>';}
 const ST5=s=>s===0?0:Math.abs(s)<=5?1:Math.abs(s)<=15?2:3;
 const ST5C=['#0ca30c','#fab219','#ec835a','#d03b3b'],ST5L=['jó','≤5 p mozdítással','5–15 p','>15 p'];
 function parTxt(i){const L2=JV.par[i];if(!L2)return '';return L2.map(x=>'<div style="font-size:11px;color:#8a1f6b">'+({e:'előtte',u:'utána',a:'átfedő'}[x[0]])+': '+esc(x[1])+' – '+esc(x[2])+' '+hm(x[3])+'–'+hm(x[4])+', ∥ '+esc(x[5])+'</div>').join('');}
@@ -506,11 +508,11 @@ function openJV(n,quiet){if(!JV)return;jvSel=n;const s=JV.st[n];if(!s)return;
  let h='<div class="card"><h2>'+esc(n)+(s[0]!==n?' <small class="muted">('+esc(s[0])+')</small>':'')+'</h2><div class="muted">'+esc(s[1])+' • '+esc(s[2])+' • vonal: '+esc(s[4].join(', '))+'</div>'+
   '<div style="margin:6px 0">'+(ps.length?ps.map(p=>jvChip(p[2],p[0]+' '+JV.tc[p[2]][1])).join(' '):'<span class="muted">Nincs javaslat ehhez az állomáshoz.</span>')+'</div>'+
   '<div class="kpis"><div><b>'+fmt(s[3])+'</b><small>lakos</small></div><div><b>'+s[5]+'</b><small>megálló vonat/nap</small></div><div><b>'+(s[6]?s[6]+' p':'—')+'</b><small>vonatkövetés irányonként</small></div>'+
-  '<div><b>'+String(s[7]).replace('.',',')+' km</b><small>állomás–központ</small></div><div><b>'+s[14]+'</b><small>ráhordó buszfutás</small></div><div><b>'+(s[14]?pct(s[15]/s[14]):'—')+'</b><small>ebből jó csatlakozás</small></div></div>'+
+  '<div><b>'+String(s[7]).replace('.',',')+' km</b><small>állomás–központ • buszmegálló '+s[17]+' m</small></div><div><b>'+s[14]+'</b><small>hivatásforgalmi ráhordó futás</small></div><div><b>'+(s[14]?pct(s[15]/s[14]):'—')+'</b><small>ebből jó csatlakozás</small></div></div>'+
   jvTarget(n,s[10],s[11],s[0]+'|'+s[10])+(s[12]!==s[10]?jvTarget(n,s[12],s[13],s[0]+'|'+s[12]):'');
- if(tot){h+='<h3>Ráhordás az állomáson</h3><div style="display:flex;height:14px;border-radius:7px;overflow:hidden">'+cnt.map((c,i)=>c?'<i style="width:'+(100*c/tot)+'%;background:'+ST5C[i]+'" title="'+ST5L[i]+': '+c+'"></i>':'').join('')+'</div>'+
+ if(tot){h+='<h3>Ráhordás az állomáson – hivatásforgalom</h3><div class="muted" style="font-size:11px">Reggel (4–9) busz → nagyváros felé menő vonat; délután (13–19:30) nagyvárosból jövő vonat → busz. Nagyváros: megyeszékhely, Budapest vagy ≥20 000 lakos.</div><div style="display:flex;height:14px;border-radius:7px;overflow:hidden">'+cnt.map((c,i)=>c?'<i style="width:'+(100*c/tot)+'%;background:'+ST5C[i]+'" title="'+ST5L[i]+': '+c+'"></i>':'').join('')+'</div>'+
   '<div class="muted" style="font-size:11px;margin:3px 0">'+cnt.map((c,i)=>'<span class="dot" style="background:'+ST5C[i]+'"></span> '+ST5L[i]+': <b>'+c+'</b>').join(' &nbsp; ')+'</div>'+
-  tline([['busz→vonat','#999',rows.filter(b=>b[4]===0).map(b=>[b[5],b[0]+' '+hm(b[5])+' → '+b[7]+' '+hm(b[10]),ST5C[ST5(b[6])]])],['vonat→busz','#999',rows.filter(b=>b[4]===1).map(b=>[b[5],b[7]+' '+hm(b[10])+' → '+b[0]+' '+hm(b[5]),ST5C[ST5(b[6])]])]])+
+  tline([['busz→vonat (reggel)','#999',rows.filter(b=>b[4]===0).map(b=>[b[5],b[0]+' '+hm(b[5])+' → '+b[7]+' '+hm(b[10]),ST5C[ST5(b[6])]])],['vonat→busz (délután)','#999',rows.filter(b=>b[4]===1).map(b=>[b[5],b[7]+' '+hm(b[10])+' → '+b[0]+' '+hm(b[5]),ST5C[ST5(b[6])]])]],240,1200)+
   '<div style="max-height:420px;overflow:auto;margin-top:6px"><table class="rt"><tr><th>Busz</th><th>Vonat</th><th class="n" style="white-space:nowrap">Átsz.</th><th>Állapot / párhuzamos szakasz</th></tr>'+
   rows.map(b=>{const P=RH.places,a=b[4]===0;return '<tr><td><b>'+hm(b[5])+'</b> '+(a?'érk.':'ind.')+'<br>'+esc(RH.lines[b[0]])+' <small>'+esc(P[b[1]])+' – '+esc(P[b[2]])+'</small></td><td><b>'+hm(b[10])+'</b> '+(a?'ind.':'érk.')+'<br>'+esc(b[7])+' '+esc(b[8])+' <small>'+esc(JV.tn[b[7]]||P[b[9]])+'</small></td><td class="n" style="white-space:nowrap">'+b[16]+' p</td><td><span class="dot" style="background:'+ST5C[ST5(b[6])]+'"></span> '+(b[6]===0?'jó':(Math.abs(b[6])+' p '+(b[6]<0?'korábbra':'későbbre')+(b[14]&&b[14].length?' (ütközik)':'')))+parTxt(b.i)+'</td></tr>';}).join('')+'</table></div>';}
  if(ps.length)h+='<h3>Javaslatok</h3>'+ps.map(p=>'<div class="bo">'+jvChip(p[2],p[0])+' <b>'+esc(JV.tc[p[2]][1])+'</b><div class="muted">'+esc(p[8])+'</div></div>').join('');
@@ -519,7 +521,7 @@ $('tP').onclick=async()=>{showTab('P');$('jvOut').innerHTML='<div class="muted">
  if(!$('jvM').options.length||$('jvM').options.length<2)$('jvM').innerHTML='<option value="">Minden megye</option>'+[...new Set(JV.props.map(p=>p[1]))].sort((a,b)=>a.localeCompare(b,'hu')).map(m=>'<option>'+esc(m)+'</option>').join('');
  if($('legend'))$('legend').innerHTML=jvLegend();$('jvOut').innerHTML='<div class="muted">Válassz egy javaslatot a listából vagy egy pontot a térképen: megnyílik a település adatlapja.</div>';renderJV();};
 $('jvM').onchange=e=>{jvM=e.target.value;renderJV();};$('qP').oninput=e=>{jvQ=e.target.value.trim().toLowerCase();renderJV();};
-function jvLegend(){return '<b>Javaslatok</b><br>'+JV.types.map(t=>'<span class="sw" style="background:'+t[2]+';border-radius:50%;width:10px"></span>'+t[0]+'. '+esc(t[1])).join('<br>')+'<br><span class="ln" style="border-top:3px dashed #1c5cab"></span>vonalszintű javaslat<br><span class="muted">pontméret: lakosság</span>';}
+function jvLegend(){return '<b>Javaslatok</b><br>'+JV.types.map(t=>'<span class="sw" style="background:'+t[2]+';border-radius:50%;width:10px"></span>'+t[0]+'. '+esc(t[1])).join('<br>')+'<br><span class="ln" style="border-top:3px dashed #1c5cab"></span>vonalszintű javaslat<br><span class="sw" style="background:#9aa3aa;border-radius:50%;width:10px"></span>javaslat nélküli megálló<br><span class="muted">pontméret: lakosság</span>';}
 function hideJV(){if(map&&lyrJV&&map.hasLayer(lyrJV))map.removeLayer(lyrJV);if(map&&lyrJVL&&map.hasLayer(lyrJVL))map.removeLayer(lyrJVL);}
 </script>
 </body>
