@@ -96,11 +96,12 @@ th{color:var(--ink2);font-weight:600}td.n,th.n{text-align:right;font-variant-num
     <div id="jvOut"></div>
   </section>
   <section id="pB" hidden>
-    <div class="muted">Busz → vasút: olyan buszok, amelyek egy kisebb településről (végállomás) egy vasúti csomóponton át a nagyvárosba mennek. Elég lenne-e a csomópontig járniuk, és ott vonatra ráhordani (a nagyváros és Budapest felé)?</div>
+    <div class="muted">Busz → vasút: olyan buszok, amelyek egy kisebb településről (végállomás) egy vasúti csomóponton át a nagyvárosba mennek. Elég lenne-e a csomópontig járniuk, és ott – szükség esetén a buszt eltolva – vonatra ráhordani? A cél a párhuzamosságok megszüntetése.</div>
+    <div style="margin:6px 0"><button class="fbtn on" id="rvmG">Viszonylatok</button><button class="fbtn" id="rvmS">Települések: most → maradna</button></div>
     <div id="rvKpi"></div>
     <div id="rvChips" style="margin:4px 0"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><select id="rvM"></select><select id="rvD"><option value="all">Mindkét irány</option><option value="0">Reggeli típus (falu → város)</option><option value="1">Délutáni típus (város → falu)</option></select></div>
-    <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px;align-items:center"><input id="qB" type="search" placeholder="Buszvonal, település, állomás"><label style="display:flex;gap:5px;align-items:center;margin:0;font-weight:500;color:var(--ink)"><input type="checkbox" id="rvW" checked style="width:auto"> csak hivatásforgalom</label></div>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px;align-items:center"><input id="qB" type="search" placeholder="Buszvonal, település, állomás"><label id="rvWl" style="display:flex;gap:5px;align-items:center;margin:0;font-weight:500;color:var(--ink)"><input type="checkbox" id="rvW" checked style="width:auto"> csak hivatásforgalom</label><label id="rvCl" style="display:none;gap:5px;align-items:center;margin:0;font-weight:500;color:var(--ink)"><input type="checkbox" id="rvC" checked style="width:auto"> csak ahol csökken</label></div>
     <div id="rvList" class="list"></div>
     <div id="rvOut"></div>
   </section>
@@ -118,7 +119,7 @@ const tm=m=>m==null?'—':Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
 const pct=x=>x==null?'—':Math.round(x*100)+'%';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-async function getJSON(f){const r=await fetch(f+'?v=20261205e');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
+async function getJSON(f){const r=await fetch(f+'?v=20261205f');if(!r.ok)throw Error(f+': HTTP '+r.status);return r.json();}
 let parK='all';const PARC={T:['#e8590c','#9c3606'],H:['#c2399a','#8a1f6b']};
 async function loadPar(){if(PARG)return;setStatus('párhuzamos menetek…');PARG=await getJSON('allomastav_parhuzamos_v1.geojson');setStatus('');paintPar();}
 function paintPar(){lyrPar.clearLayers();
@@ -547,30 +548,48 @@ async function paintJVP(){if(lyrJVP&&map.hasLayer(lyrJVP))map.removeLayer(lyrJVP
  lyrJVP.addTo(map);if(lyrJV&&map.hasLayer(lyrJV))lyrJV.eachLayer(m=>m.bringToFront&&m.bringToFront());if($('legend'))$('legend').innerHTML=jvLegend();}
 function hideJV(){if(map&&lyrJVP&&map.hasLayer(lyrJVP))map.removeLayer(lyrJVP);if(map&&lyrJV&&map.hasLayer(lyrJV))map.removeLayer(lyrJV);if(map&&lyrJVL&&map.hasLayer(lyrJVL))map.removeLayer(lyrJVL);}
 // ---------- Buszrövidítés (busz → vasút)
-let RV=null,RVp=null,lyrRV=null,lyrRVs=null,rvV=new Set(['rövidíthető','igazítással']),rvD='all',rvW=true,rvM='',rvQ='',rvSel=null;
-const RVC={'rövidíthető':'#0ca30c','igazítással':'#e0a100','nem javasolt':'#9aa3aa'};
+let rvMode='G',rvCut=true;let RV=null,RVp=null,lyrRV=null,lyrRVs=null,rvV=new Set(['rövidíthető','eltolással']),rvD='all',rvW=true,rvM='',rvQ='',rvSel=null;
+const RVC={'rövidíthető':'#0ca30c','eltolással':'#e0a100','megtartandó':'#7a4fb5','nem javasolt':'#9aa3aa'};
 async function loadRV(){if(RV)return RV;if(!RVp)RVp=getJSON('allomastav_rovidites_v1.json').then(x=>{RV=x;x.groups.forEach((g,i)=>g.i=i);return x;});return RVp;}
 function rvRuns(g){return g[18].filter(r=>!rvW||r[14]);}
-function rvStat(g){const R=rvRuns(g);const o={n:R.length,ok:0,adj:0,no:0,km:0,kma:0};for(const r of R){if(r[13]==='rövidíthető'){o.ok++;o.km+=r[15];}else if(r[13]==='igazítással'){o.adj++;o.kma+=r[15];}else o.no++;}o.km=Math.round(o.km);o.kma=Math.round(o.kma);return o;}
+function rvStat(g){const R=rvRuns(g);const o={n:R.length,ok:0,adj:0,no:0,km:0,kma:0};for(const r of R){if(r[13]==='rövidíthető'){o.ok++;o.km+=r[15];}else if(r[13]==='eltolással'){o.adj++;o.kma+=r[15];}else o.no++;}o.km=Math.round(o.km);o.kma=Math.round(o.kma);return o;}
 function rvFilt(g){const s=rvStat(g);if(!s.n)return false;if(rvD!=='all'&&String(g[5])!==rvD)return false;if(rvM&&g[6]!==rvM)return false;
  if(rvQ&&!(g[0]+' '+g[1]+' '+g[2]+' '+g[3]+' '+g[4]).toLowerCase().includes(rvQ))return false;
- return (rvV.has('rövidíthető')&&s.ok)||(rvV.has('igazítással')&&s.adj)||(rvV.has('nem javasolt')&&s.no);}
-function rvBest(s){return s.ok?'rövidíthető':s.adj?'igazítással':'nem javasolt';}
+ return (rvV.has('rövidíthető')&&s.ok)||(rvV.has('eltolással')&&s.adj)||(s.no&&rvRuns(g).some(r=>(r[13]==='nem javasolt'||r[13]==='megtartandó')&&rvV.has(r[13])));}
+function rvBest(s){return s.ok?'rövidíthető':s.adj?'eltolással':'nem javasolt';}
 function paintRV(){if(!map)return;if(lyrRV)map.removeLayer(lyrRV);lyrRV=L.layerGroup();const by={};
  for(const g of RV.groups.filter(rvFilt)){if(!g[15])continue;const k=g[3];(by[k]||(by[k]={ll:g[15],gs:[]})).gs.push(g);}
  for(const [st,o] of Object.entries(by)){let ok=0,adj=0,km=0;for(const g of o.gs){const s=rvStat(g);ok+=s.ok;adj+=s.adj;km+=s.km+s.kma/2;}
-  const c=ok?RVC['rövidíthető']:adj?RVC['igazítással']:RVC['nem javasolt'];
+  const c=ok?RVC['rövidíthető']:adj?RVC['eltolással']:RVC['nem javasolt'];
   L.circleMarker(o.ll,{pane:'markerPane',radius:Math.min(14,4+Math.sqrt(km)/2),color:'#fff',weight:1.5,fillColor:c,fillOpacity:.95})
-   .bindTooltip('<b>'+esc(st)+'</b><br>'+o.gs.length+' buszviszonylat • rövidíthető menet: '+ok+', igazítással: '+adj+'<br>felszabaduló buszkm/nap: '+Math.round(km)+' (igazításos fele súllyal)',{sticky:true})
+   .bindTooltip('<b>'+esc(st)+'</b><br>'+o.gs.length+' buszviszonylat • rövidíthető menet: '+ok+', eltolással: '+adj+'<br>felszabaduló buszkm/nap: '+Math.round(km)+' (eltolásos fele súllyal)',{sticky:true})
    .on('click',()=>{rvQ=st.toLowerCase();$('qB').value=st;renderRV();}).addTo(lyrRV);}
  lyrRV.addTo(map);}
+function rvSCol(o){if(!o[4])return '#9aa3aa';const f=o[4]/o[2];return f<=.25?'#fab219':f<=.5?'#ec835a':'#d03b3b';}
+function renderRVS(){const S=Object.entries(RV.settl).filter(([n,o])=>(!rvM||o[0]===rvM)&&(!rvQ||n.toLowerCase().includes(rvQ))&&(!rvCut||o[4]>0)).sort((a,b)=>b[1][4]-a[1][4]||a[0].localeCompare(b[0],'hu'));
+ let lost=0,now=0,low=0;for(const [n,o] of S){lost+=o[4];now+=o[2];if(o[3]<4&&!o[7].length)low++;}
+ $('rvKpi').innerHTML='<div class="kpis"><div><b>'+fmt(S.length)+'</b><small>település a szűrésben</small></div><div><b>'+fmt(now)+'</b><small>busz/nap most (megálló menet)</small></div><div><b>'+fmt(now-lost)+'</b><small>busz/nap maradna</small></div></div><div class="muted" style="font-size:11px">Egész napos számok (MÁV-csoport, mintanap): egy menet településenként egyszer számít. A csomópontig rövidített menetek a végállomás felőli településeken és a csomópontban megmaradnak; a levágott szakasz vasút nélküli településein legalább napi 4 és a mai busz fele megmarad.'+(low?' Vasút nélkül 4 alá csökken: '+low:'')+'</div>';
+ $('rvList').innerHTML='<div style="font-weight:600;color:var(--ink2);cursor:default"><span>Település</span><small>busz/nap most → maradna</small></div>'+S.slice(0,500).map(([n,o])=>'<div data-s="'+esc(n)+'"><span><span class="dot" style="background:'+rvSCol(o)+'"></span> <b>'+esc(n)+'</b> <small>'+esc(o[0])+(o[7].length?' • vasút':'')+'</small></span><span style="font-variant-numeric:tabular-nums"><b>'+o[2]+'</b> → <b>'+o[3]+'</b>'+(o[4]?' <small style="color:#d03b3b">−'+o[4]+'</small>':'')+'</span></div>').join('')+(S.length>500?'<div class="muted">… és még '+(S.length-500)+'</div>':'');
+ for(const d of $('rvList').querySelectorAll('div[data-s]'))d.onclick=()=>openRVS(d.dataset.s);
+ if(lyrRV)map.removeLayer(lyrRV);lyrRV=L.layerGroup();
+ for(const [n,o] of S)L.circleMarker([o[8],o[9]],{pane:'markerPane',radius:Math.min(13,3+Math.sqrt(o[2])/3),color:'#fff',weight:1,fillColor:rvSCol(o),fillOpacity:.9}).bindTooltip('<b>'+esc(n)+'</b><br>busz/nap most '+o[2]+' → maradna '+o[3]+(o[5]?'<br>csomópontig rövidített: '+o[5]:''),{sticky:true}).on('click',()=>openRVS(n)).addTo(lyrRV);
+ lyrRV.addTo(map);}
+function openRVS(n){const o=RV.settl[n];if(!o)return;if(lyrRVs)map.removeLayer(lyrRVs);lyrRVs=L.layerGroup().addTo(map);map.setView([o[8],o[9]],Math.max(map.getZoom(),11));
+ const gs=o[10].map(i=>RV.groups[i]);
+ $('rvOut').innerHTML='<div class="card"><h2>'+esc(n)+'</h2><div class="muted">'+esc(o[0])+' • '+fmt(o[1])+' lakos'+(o[7].length?' • vasúton közvetlenül: '+esc(o[7].join(', ')):' • nincs közvetlen vonat nagyvárosba')+'</div>'+
+  '<div class="kpis"><div><b>'+o[2]+'</b><small>busz/nap most</small></div><div><b style="color:'+(o[4]?'#d03b3b':'inherit')+'">'+o[3]+'</b><small>busz/nap maradna</small></div><div><b>'+o[4]+'</b><small>elmaradó megállás</small></div><div><b>'+o[5]+'</b><small>csomópontig rövidített, megmarad</small></div><div><b>'+o[6]+'</b><small>védelem miatt megtartott</small></div></div>'+
+  '<h3>Érintett buszviszonylatok</h3><table class="rt"><tr><th>Viszonylat</th><th class="n">Menet</th><th class="n">Rövid.</th><th class="n">Eltolással</th></tr>'+gs.map(g=>{const st={ok:0,adj:0};for(const r of g[18]){if(r[13]==='rövidíthető')st.ok++;else if(r[13]==='eltolással')st.adj++;}
+   return '<tr data-i="'+g.i+'" style="cursor:pointer"><td><span class="chip" style="background:'+RVC[st.ok?'rövidíthető':st.adj?'eltolással':'nem javasolt']+'">'+esc(g[0])+'</span> <span class="lk">'+esc(g[5]?g[4]+' → '+g[2]+' → '+g[1]:g[1]+' → '+g[2]+' → '+g[4])+'</span></td><td class="n">'+g[18].length+'</td><td class="n">'+st.ok+'</td><td class="n">'+st.adj+'</td></tr>';}).join('')+'</table><p class="muted" style="font-size:11px">Egész napos menetek. Kattints egy viszonylatra a menetenkénti részletekért.</p></div>';
+ for(const r of $('rvOut').querySelectorAll('tr[data-i]'))r.onclick=()=>{rvMode='G';rvModeBtn();renderRV();openRV(+r.dataset.i);};}
+function rvModeBtn(){$('rvmG').classList.toggle('on',rvMode==='G');$('rvmS').classList.toggle('on',rvMode==='S');$('rvChips').style.display=rvMode==='G'?'':'none';$('rvD').style.display=rvMode==='G'?'':'none';$('rvWl').style.display=rvMode==='G'?'flex':'none';$('rvCl').style.display=rvMode==='S'?'flex':'none';if($('legend'))$('legend').innerHTML=rvLegend();}
 function renderRV(){if(!RV){$('rvOut').innerHTML='<div class="muted">Betöltés…</div>';return;}
+ if(rvMode==='S'){renderRVS();return;}
  const S=RV.stats;
  $('rvChips').innerHTML=Object.keys(RVC).map(v=>'<button class="fbtn'+(rvV.has(v)?' on':'')+'" data-v="'+v+'" style="'+(rvV.has(v)?'background:'+RVC[v]+';border-color:'+RVC[v]:'')+'">'+v+'</button>').join('');
  for(const b of $('rvChips').querySelectorAll('button'))b.onclick=()=>{const v=b.dataset.v;rvV.has(v)?rvV.delete(v):rvV.add(v);renderRV();};
  const gs=RV.groups.filter(rvFilt).map(g=>[g,rvStat(g)]).sort((a,b)=>(b[1].km+b[1].kma/2)-(a[1].km+a[1].kma/2));
  let tot={n:0,ok:0,adj:0,km:0,kma:0};for(const [g,s] of gs){tot.n+=s.n;tot.ok+=s.ok;tot.adj+=s.adj;tot.km+=s.km;tot.kma+=s.kma;}
- $('rvKpi').innerHTML='<div class="kpis"><div><b>'+fmt(gs.length)+'</b><small>buszviszonylat a szűrésben</small></div><div><b>'+fmt(tot.ok)+'</b><small>rövidíthető menet</small></div><div><b>'+fmt(tot.adj)+'</b><small>igazítással rövidíthető</small></div><div><b>'+fmt(tot.km)+'</b><small>buszkm/nap (rövidíthető)</small></div><div><b>'+fmt(tot.kma)+'</b><small>buszkm/nap (igazítással)</small></div><div><b>'+fmt(tot.n)+'</b><small>vizsgált menet</small></div></div>';
+ $('rvKpi').innerHTML='<div class="kpis"><div><b>'+fmt(gs.length)+'</b><small>buszviszonylat a szűrésben</small></div><div><b>'+fmt(tot.ok)+'</b><small>rövidíthető menet</small></div><div><b>'+fmt(tot.adj)+'</b><small>eltolással rövidíthető</small></div><div><b>'+fmt(tot.km)+'</b><small>buszkm/nap (eltolás nélkül)</small></div><div><b>'+fmt(tot.kma)+'</b><small>buszkm/nap (eltolással)</small></div><div><b>'+fmt(tot.n)+'</b><small>vizsgált menet</small></div></div>';
  $('rvList').innerHTML=gs.slice(0,400).map(([g,s])=>'<div data-i="'+g.i+'"><span><span class="chip" style="background:'+RVC[rvBest(s)]+'">'+esc(g[0])+'</span> '+esc(g[5]?g[4]+' → '+g[2]+' → '+g[1]:g[1]+' → '+g[2]+' → '+g[4])+'</span><small>'+s.ok+'/'+s.adj+'/'+s.n+' • '+(s.km+s.kma)+' km</small></div>').join('')+(gs.length>400?'<div class="muted">… és még '+(gs.length-400)+'</div>':'')+(gs.length?'':'<div class="muted">Nincs a szűrésnek megfelelő viszonylat.</div>');
  for(const d of $('rvList').querySelectorAll('div[data-i]'))d.onclick=()=>openRV(+d.dataset.i);
  paintRV();if(rvSel!=null)openRV(rvSel,true);}
@@ -583,19 +602,19 @@ function openRV(i,quiet){const g=RV.groups[i];rvSel=i;if(lyrRVs)map.removeLayer(
  $('rvOut').innerHTML='<div class="card"><h2><span class="chip" style="background:'+RVC[rvBest(s)]+'">'+esc(g[0])+'</span> '+esc(M?g[1]+' → '+g[2]+' → '+g[4]:g[4]+' → '+g[2]+' → '+g[1])+'</h2>'+
   '<div class="muted">'+(M?'Reggeli típus: a busz '+esc(g[1])+' ('+fmt(g[7])+' fő) végállomásról '+esc(g[2])+' ('+fmt(g[8])+' fő) érintésével '+esc(g[4])+'-ba/be megy.':'Délutáni típus: a busz '+esc(g[4])+'-ból/ből '+esc(g[2])+' érintésével '+esc(g[1])+' ('+fmt(g[7])+' fő) végállomásra megy.')+
   ' Vasúti csomópont: <b>'+esc(g[3])+'</b>; levágható szakasz kb. '+String(g[14]).replace('.',',')+' km. '+esc(g[6])+'</div>'+
-  '<div class="kpis"><div><b style="color:#0a7a0a">'+s.ok+'</b><small>rövidíthető</small></div><div><b style="color:#b07d00">'+s.adj+'</b><small>igazítással</small></div><div><b>'+s.no+'</b><small>nem javasolt</small></div><div><b>'+s.km+'</b><small>buszkm/nap (rövidíthető)</small></div><div><b>'+s.kma+'</b><small>buszkm/nap (igazítással)</small></div><div><b>'+s.n+'</b><small>menet'+(rvW?' a hivatásforgalmi sávban':'')+'</small></div></div>'+
+  '<div class="kpis"><div><b style="color:#0a7a0a">'+s.ok+'</b><small>rövidíthető</small></div><div><b style="color:#b07d00">'+s.adj+'</b><small>eltolással</small></div><div><b>'+s.no+'</b><small>nem javasolt / megtartandó</small></div><div><b>'+s.km+'</b><small>buszkm/nap (eltolás nélkül)</small></div><div><b>'+s.kma+'</b><small>buszkm/nap (eltolással)</small></div><div><b>'+s.n+'</b><small>menet'+(rvW?' a hivatásforgalmi sávban':'')+'</small></div></div>'+
   '<div class="muted" style="font-size:11px"><span style="display:inline-block;width:20px;border-top:4px solid #0ca30c;vertical-align:middle"></span> megmaradó ráhordó szakasz &nbsp; <span style="display:inline-block;width:20px;border-top:4px dashed #d03b3b;vertical-align:middle"></span> levágható, vasúttal párhuzamos szakasz</div>'+
   '<h3>Menetek</h3><div style="max-height:520px;overflow:auto"><table class="rt"><tr><th>Busz</th><th>Vonat '+(M?esc(g[3])+' → '+esc(g[4]):esc(g[4])+' → '+esc(g[3]))+'</th><th class="n">Vár.</th><th class="n">Többlet</th><th>Értékelés</th></tr>'+
   R.map(r=>'<tr><td style="white-space:nowrap">'+(M?esc(g[1])+' '+hm(r[0])+'<br>'+esc(g[2])+' '+hm(r[1])+'<br><small>(busz '+esc(g[4])+' '+hm(r[2])+')</small>':'<small>(busz '+esc(g[4])+' '+hm(r[2])+')</small><br>'+esc(g[2])+' '+hm(r[1])+'<br>'+esc(g[1])+' '+hm(r[0]))+'</td>'+
    '<td>'+(r[5]?'<b>'+esc(r[5])+'</b> '+hm(r[3])+'–'+hm(r[4])+'<br><small>'+esc(RV.tn[r[5]]||'')+'</small>':'<span class="muted">60 percen belül nincs közvetlen vonat</span>')+(r[12]?'<br><small>Budapest '+(M?'felé':'felől')+': '+esc(r[12])+' '+hm(r[10])+'–'+hm(r[11])+'</small>':'')+'</td>'+
-   '<td class="n">'+(r[6]==null?'—':r[6]+' p')+'</td><td class="n">'+(r[9]==null?'—':(r[9]>0?'+':'')+r[9]+' p')+'<br><small>'+r[7]+' → '+(r[8]??'—')+'</small></td><td><span class="dot" style="background:'+RVC[r[13]]+'"></span> '+esc(r[13])+'</td></tr>').join('')+'</table></div>'+
-  '<p class="muted" style="font-size:11px">Vár.: várakozás a csomópontban (benne 3 perc átszállás és '+'gyaloglás a megállótól). Többlet: busz + vonat menetidő mínusz a közvetlen busz menetideje (alatta: közvetlen → busz+vonat perc). Rövidíthető: ≤15 perc várakozás és ≤10 perc többlet; igazítással: ≤30 és ≤20 perc.</p></div>';}
+   '<td class="n">'+(r[6]==null?'—':r[6]+' p')+'</td><td class="n">'+(r[9]==null?'—':(r[9]>0?'+':'')+r[9]+' p')+'<br><small>'+r[7]+' → '+(r[8]??'—')+'</small></td><td><span class="dot" style="background:'+RVC[r[13]]+'"></span> '+esc(r[13])+(r[18]?'<br><small>busz '+(r[18]>0?'+':'')+r[18]+' perc'+(M?' (érkezés a csomópontba '+hm(r[1]+r[18])+')':' (indulás a csomópontból '+hm(r[1]+r[18])+')')+'</small>':'')+(r[19]&&r[19].length?'<br><small>kevés busz maradna: '+esc(r[19].join(', '))+'</small>':'')+'</td></tr>').join('')+'</table></div>'+
+  '<p class="muted" style="font-size:11px">Vár.: várakozás a csomópontban (benne 3 perc átszállás és '+'gyaloglás a megállótól). Többlet: busz + vonat menetidő mínusz a közvetlen busz menetideje (alatta: közvetlen → busz+vonat perc). Rövidíthető: a mai menetrenddel ≤15 perc várakozás és ≤10 perc többlet. Eltolással: a buszt legfeljebb ±90 perccel a vonathoz igazítva (5 perc tartalékkal) legfeljebb 20 perc többlet; reggel a célba érkezés legfeljebb 60 perccel korábbra / 20 perccel későbbre, délután az indulás 20 perccel korábbra / 60 perccel későbbre kerül. Megtartandó: a levágott szakasz egy vasút nélküli településén napi 4-nél kevesebb vagy a mai felénél kevesebb busz maradna.</p></div>';}
 $('tB').onclick=async()=>{showTab('B');$('rvOut').innerHTML='<div class="muted">Betöltés…</div>';await loadRV();
  if($('rvM').options.length<2)$('rvM').innerHTML='<option value="">Minden megye</option>'+[...new Set(RV.groups.map(g=>g[6]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'hu')).map(m=>'<option>'+esc(m)+'</option>').join('');
  $('rvOut').innerHTML='<div class="muted">Válassz egy buszviszonylatot a listából, vagy kattints egy csomópontra a térképen.</div>';renderRV();if($('legend'))$('legend').innerHTML=rvLegend();};
 $('rvM').onchange=e=>{rvM=e.target.value;renderRV();};$('qB').oninput=e=>{rvQ=e.target.value.trim().toLowerCase();renderRV();};
-$('rvD').onchange=e=>{rvD=e.target.value;renderRV();};$('rvW').onchange=e=>{rvW=e.target.checked;renderRV();};
-function rvLegend(){return '<b>Buszrövidítés</b><br>'+Object.entries(RVC).map(([k,c])=>'<span class="sw" style="background:'+c+';border-radius:50%;width:10px"></span>'+k).join('<br>')+'<br><span class="muted">pontméret: felszabaduló buszkm</span><br><span class="ln" style="border-top:4px solid #0ca30c"></span>megmaradó ráhordás<br><span class="ln" style="border-top:4px dashed #d03b3b"></span>levágható szakasz';}
+$('rvD').onchange=e=>{rvD=e.target.value;renderRV();};$('rvC').onchange=e=>{rvCut=e.target.checked;renderRV();};$('rvmG').onclick=()=>{rvMode='G';rvModeBtn();$('rvOut').innerHTML='';renderRV();};$('rvmS').onclick=()=>{rvMode='S';rvModeBtn();if(lyrRVs)map.removeLayer(lyrRVs);$('rvOut').innerHTML='<div class="muted">Kattints egy településre.</div>';renderRV();};$('rvW').onchange=e=>{rvW=e.target.checked;renderRV();};
+function rvLegend(){if(rvMode==='S')return '<b>Települések: buszok most → maradna</b><br>'+[['#9aa3aa','nem változik'],['#fab219','legfeljebb 25% kevesebb'],['#ec835a','25–50% kevesebb'],['#d03b3b','több mint 50% kevesebb']].map(([c,t])=>'<span class="sw" style="background:'+c+';border-radius:50%;width:10px"></span>'+t).join('<br>')+'<br><span class="muted">pontméret: mai buszszám</span>';return '<b>Buszrövidítés</b><br>'+Object.entries(RVC).map(([k,c])=>'<span class="sw" style="background:'+c+';border-radius:50%;width:10px"></span>'+k).join('<br>')+'<br><span class="muted">pontméret: felszabaduló buszkm</span><br><span class="ln" style="border-top:4px solid #0ca30c"></span>megmaradó ráhordás<br><span class="ln" style="border-top:4px dashed #d03b3b"></span>levágható szakasz';}
 function hideRV(){if(map&&lyrRV&&map.hasLayer(lyrRV))map.removeLayer(lyrRV);if(map&&lyrRVs&&map.hasLayer(lyrRVs))map.removeLayer(lyrRVs);}
 </script>
 </body>
